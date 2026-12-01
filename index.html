@@ -3519,6 +3519,7 @@ function ativarCnpjEdicao(){document.querySelectorAll('#tableBody td.cnpj-cell')
  input.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();salvar();}if(ev.key==='Escape'){finalizado=true;restaurar();}});
  input.addEventListener('blur',salvar);
  };});}
+if (typeof renderTable !== 'function') return;
 const renderAnterior=renderTable;
 renderTable=function(){if(carregadoCnpjs)aplicarCnpjs();renderAnterior.apply(this,arguments);filtrarLinhasRenderizadas();ativarCnpjEdicao();};
 const resetAnterior=resetAllFilters;
@@ -8614,7 +8615,7 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
     
 
         function copiarCNPJ(cnpj, event) { if (cnpj === '-') return; event.stopPropagation(); navigator.clipboard.writeText(cnpj).then(() => { const tooltip = document.createElement('div'); tooltip.className = 'cnpj-tooltip'; tooltip.textContent = '✓ CNPJ copiado'; tooltip.style.left = (event.pageX - 50) + 'px'; tooltip.style.top = (event.pageY - 30) + 'px'; document.body.appendChild(tooltip); setTimeout(() => tooltip.remove(), 2000); }); }
-        async function carregarAvisos() { try { const { data: avisos, error } = await supabaseClient.from('avisos').select('*').order('created_at', { ascending: false }); if (error) throw error; const { data: lidos, error: lidosError } = await supabaseClient.from('avisos_lidos').select('*'); if (lidosError) throw lidosError; const lidosPorAviso = {}; lidos.forEach(l => { if (!lidosPorAviso[l.aviso_id]) lidosPorAviso[l.aviso_id] = []; lidosPorAviso[l.aviso_id].push(l.usuario); }); const lidosIds = new Set(lidos.filter(l => l.usuario === currentUser).map(l => l.aviso_id)); const naoLidosCount = avisos.filter(a => !lidosIds.has(a.id)).length; const badge = document.getElementById('avisos-badge'); if (badge) { badge.innerText = naoLidosCount; badge.className = `badge-avisos ${naoLidosCount > 0 ? 'badge-red' : 'badge-blue'}`; } const lista = document.getElementById('avisos-lista'); if (lista) { if (avisos.length === 0) { lista.innerHTML = '<div class="text-center py-10 text-slate-400 text-xs italic">Nenhum aviso no momento.</div>'; return; } lista.innerHTML = avisos.map(a => { const lido = lidosIds.has(a.id); const usuariosQueLeram = lidosPorAviso[a.id] || []; const isAdmin = ['Nikolas', 'Ingrid', 'Dev'].includes(currentUser); return `<div class="white-card p-4 border-l-4 ${lido ? 'border-slate-200 opacity-75' : 'border-emerald-500'}"><div class="flex justify-between items-start mb-2"><h4 class="font-black text-xs uppercase ${lido ? 'text-slate-500' : 'text-slate-800'}">${a.titulo}</h4><span class="text-[9px] text-slate-400 font-mono">${new Date(a.created_at).toLocaleString('pt-BR')}</span></div><p class="text-xs text-slate-600 mb-3">${a.conteudo}</p>${isAdmin ? `<div class="mb-3 p-2 bg-slate-50 rounded border border-slate-200 max-w-[50%]"><p class="text-[8px] font-bold text-slate-600 mb-1">Lido por (${usuariosQueLeram.length}):</p><div class="flex flex-wrap gap-1">${usuariosQueLeram.map(u => `<span class="inline-block px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[7px] font-bold">${u}</span>`).join('')}</div></div>` : ''}<div class="flex justify-between items-center"><span class="text-[9px] font-bold text-slate-400 uppercase">Autor: ${a.autor}</span>${!lido ? `<button onclick="marcarComoLido('${a.id}')" class="text-[9px] font-black text-emerald-600 uppercase hover:underline">Marcar como lido</button>` : '<span class="text-[9px] font-bold text-slate-300 uppercase italic">Lido</span>'}</div></div>`; }).join(''); } } catch (e) { console.error('Erro ao carregar avisos:', e); } }
+        async function carregarAvisos() { try { const { data: avisos, error } = await supabaseClient.from('avisos').select('*').order('created_at', { ascending: false }); if (error) throw error; const { data: lidos, error: lidosError } = await supabaseClient.from('avisos_lidos').select('*'); if (lidosError) throw lidosError; const lidosPorAviso = {}; lidos.forEach(l => { if (!lidosPorAviso[l.aviso_id]) lidosPorAviso[l.aviso_id] = []; lidosPorAviso[l.aviso_id].push(l.usuario); }); const lidosIds = new Set(lidos.filter(l => l.usuario === currentUser).map(l => l.aviso_id)); const naoLidosCount = avisos.filter(a => !lidosIds.has(String(a.id))).length; const badge = document.getElementById('avisos-badge'); if (badge) { badge.innerText = naoLidosCount; badge.className = `badge-avisos ${naoLidosCount > 0 ? 'badge-red' : 'badge-blue'}`; } const lista = document.getElementById('avisos-lista'); if (lista) { if (avisos.length === 0) { lista.innerHTML = '<div class="text-center py-10 text-slate-400 text-xs italic">Nenhum aviso no momento.</div>'; return; } lista.innerHTML = avisos.map(a => { const lido = lidosIds.has(String(a.id)); const usuariosQueLeram = lidosPorAviso[a.id] || []; const isAdmin = ['Nikolas', 'Ingrid', 'Dev'].includes(currentUser); return `<div class="white-card p-4 border-l-4 ${lido ? 'border-slate-200 opacity-75' : 'border-emerald-500'}"><div class="flex justify-between items-start mb-2"><h4 class="font-black text-xs uppercase ${lido ? 'text-slate-500' : 'text-slate-800'}">${a.titulo}</h4><span class="text-[9px] text-slate-400 font-mono">${new Date(a.created_at).toLocaleString('pt-BR')}</span></div><p class="text-xs text-slate-600 mb-3">${a.conteudo}</p>${isAdmin ? `<div class="mb-3 p-2 bg-slate-50 rounded border border-slate-200 max-w-[50%]"><p class="text-[8px] font-bold text-slate-600 mb-1">Lido por (${usuariosQueLeram.length}):</p><div class="flex flex-wrap gap-1">${usuariosQueLeram.map(u => `<span class="inline-block px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[7px] font-bold">${u}</span>`).join('')}</div></div>` : ''}<div class="flex justify-between items-center"><span class="text-[9px] font-bold text-slate-400 uppercase">Autor: ${a.autor}</span>${!lido ? `<button onclick="marcarComoLido('${a.id}', this)" class="text-[9px] font-black text-emerald-600 uppercase hover:underline">Marcar como lido</button>` : '<span class="text-[9px] font-bold text-slate-300 uppercase italic">Lido</span>'}</div></div>`; }).join(''); } } catch (e) { console.error('Erro ao carregar avisos:', e); } }
         async function marcarComoLido(avisoId) { try { await supabaseClient.from('avisos_lidos').insert([{ aviso_id: avisoId, usuario: currentUser }]); carregarAvisos(); } catch (e) { console.error(e); } }
         function abrirModalNovoAviso() { document.getElementById('avisoModal').classList.remove('hidden'); }
         function fecharModalAviso() { document.getElementById('avisoModal').classList.add('hidden'); }
@@ -9321,9 +9322,12 @@ salvarAviso = async function() {
     fecharModalAviso(); carregarAvisos();
 };
 
+let avisosConsultaSeq = 0;
+const avisosLeituraEmCurso = new Set();
 carregarAvisos = async function() {
+    const consulta = ++avisosConsultaSeq;
     const lista = document.getElementById('avisos-lista');
-    if (lista) lista.innerHTML = '<div class="text-center py-8 text-slate-400 text-xs">Carregando avisos...</div>';
+    if (lista && !lista.innerHTML.trim()) lista.innerHTML = '<div class="text-center py-8 text-slate-400 text-xs">Carregando avisos...</div>';
     try {
         const { data: avisos, error } = await supabaseClient
             .from('avisos')
@@ -9335,32 +9339,36 @@ carregarAvisos = async function() {
         // os avisos continuam sendo exibidos em vez de deixar a aba em branco.
         let lidos = [];
         try {
-            const respLidos = await supabaseClient.from('avisos_lidos').select('*');
-            if (!respLidos.error) lidos = respLidos.data || [];
-            else console.warn('Não foi possível carregar o histórico de leitura dos avisos:', respLidos.error);
+            for (let inicio = 0; ; inicio += 500) {
+                const respLidos = await supabaseClient.from('avisos_lidos').select('*').order('aviso_id').order('usuario').range(inicio, inicio + 499);
+                if (respLidos.error) throw respLidos.error;
+                lidos.push(...(respLidos.data || []));
+                if ((respLidos.data || []).length < 500) break;
+            }
         } catch (erroLidos) {
             console.warn('Não foi possível carregar o histórico de leitura dos avisos:', erroLidos);
         }
 
+        if (consulta !== avisosConsultaSeq) return;
         const usuarioAtual = window.currentUser || currentUser || '';
         const lidosPorAviso = {};
         (lidos || []).forEach(l => {
             if (!lidosPorAviso[l.aviso_id]) lidosPorAviso[l.aviso_id] = [];
             if (l.usuario && !lidosPorAviso[l.aviso_id].includes(l.usuario)) lidosPorAviso[l.aviso_id].push(l.usuario);
         });
-        const lidosIds = new Set((lidos || []).filter(l => l.usuario === usuarioAtual).map(l => l.aviso_id));
+        const lidosIds = new Set((lidos || []).filter(l => String(l.usuario || '').trim().toLowerCase() === String(usuarioAtual).trim().toLowerCase()).map(l => String(l.aviso_id)));
         const filtro = document.getElementById('filtroAvisosLeitura')?.value || 'todos';
 
         // A aba Avisos deve mostrar todo o histórico de mensagens.
         // O filtro controla somente se serão mostradas todas, lidas ou não lidas.
         const avisosVisiveis = (avisos || []).filter(a => (!a.expira_em || new Date(a.expira_em).getTime() > Date.now()) && (!a.excluir_apos_leitura_em || new Date(a.excluir_apos_leitura_em).getTime() > Date.now()));
         const listaFiltrada = avisosVisiveis.filter(a => {
-            if (filtro === 'lidos') return lidosIds.has(a.id);
-            if (filtro === 'nao_lidos') return !lidosIds.has(a.id);
+            if (filtro === 'lidos') return lidosIds.has(String(a.id));
+            if (filtro === 'nao_lidos') return !lidosIds.has(String(a.id));
             return true;
         });
 
-        const naoLidosCount = avisosVisiveis.filter(a => !lidosIds.has(a.id)).length;
+        const naoLidosCount = avisosVisiveis.filter(a => !lidosIds.has(String(a.id))).length;
         const badge = document.getElementById('avisos-badge');
         if (badge) {
             badge.innerText = naoLidosCount;
@@ -9374,14 +9382,14 @@ carregarAvisos = async function() {
         }
 
         lista.innerHTML = listaFiltrada.map(a => {
-            const lido = lidosIds.has(a.id);
+            const lido = lidosIds.has(String(a.id));
             const usuariosQueLeram = lidosPorAviso[a.id] || [];
             const isAdmin = ['Nikolas','Ingrid','Dev'].includes(usuarioAtual);
             const pr = a.prioridade || 'normal';
             const criadoEm = a.created_at ? new Date(a.created_at) : null;
             const dataTexto = criadoEm && !isNaN(criadoEm.getTime()) ? criadoEm.toLocaleString('pt-BR') : '-';
             const botaoLido = !lido
-                ? `<button onclick="marcarComoLido('${a.id}')" class="text-[9px] font-black text-emerald-600 uppercase hover:underline">Marcar como lido</button>`
+                ? `<button onclick="marcarComoLido('${a.id}', this)" class="text-[9px] font-black text-emerald-600 uppercase hover:underline">Marcar como lido</button>`
                 : '<span class="text-[9px] font-bold text-slate-300 uppercase italic">Lido</span>';
             const blocoAdmin = isAdmin
                 ? `<div class="mb-3 p-2 bg-slate-50 rounded border border-slate-200 max-w-[50%]"><p class="text-[8px] font-bold text-slate-600 mb-1">Lido por (${usuariosQueLeram.length}):</p><div class="flex flex-wrap gap-1">${usuariosQueLeram.map(u => '<span class="inline-block px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[7px] font-bold">' + escapeHtml(u) + '</span>').join('')}</div></div>`
@@ -9402,7 +9410,10 @@ carregarAvisos = async function() {
     }
 };
 
-marcarComoLido = async function(avisoId) {
+marcarComoLido = async function(avisoId, botao) {
+    if (avisosLeituraEmCurso.has(avisoId)) return;
+    avisosLeituraEmCurso.add(avisoId);
+    if (botao) { botao.disabled = true; botao.textContent = "Salvando..."; }
     try {
         const usuarioAtual = window.currentUser || currentUser || '';
         if (!usuarioAtual) throw new Error('Usuário não identificado');
@@ -9412,11 +9423,16 @@ marcarComoLido = async function(avisoId) {
             const msg = String(error.message || '').toLowerCase();
             if (!msg.includes('duplicate') && !msg.includes('unique')) throw error;
         }
+        const confirmacao = await supabaseClient.from('avisos_lidos').select('aviso_id').eq('aviso_id', avisoId).eq('usuario', usuarioAtual).limit(1);
+        if (confirmacao.error || !confirmacao.data?.length) throw new Error(confirmacao.error?.message || 'Leitura não retornada pelo banco. Verifique as permissões da tabela avisos_lidos.');
         await carregarAvisos();
         if (typeof centralPendenciasRenderAvisos === 'function') centralPendenciasRenderAvisos();
     } catch(e) {
         console.error('Erro ao marcar aviso como lido:', e);
         showNotification('Não foi possível marcar o aviso como lido: ' + (e.message || 'erro desconhecido'), true);
+    } finally {
+        avisosLeituraEmCurso.delete(avisoId);
+        if (botao && botao.isConnected) { botao.disabled = false; botao.textContent = 'Marcar como lido'; }
     }
 };
 
@@ -10771,7 +10787,7 @@ async function abrirHistoricoModal(cliente, documento) {
             const { data: lidos, error: errLidos } = await sb.from('avisos_lidos').select('*').eq('usuario', (window.currentUser || currentUser || ''));
             if (errLidos) throw errLidos;
             const lidosIds = new Set((lidos || []).map(l => l.aviso_id));
-            const pendentes = (avisos || []).filter(a => (!a.expira_em || new Date(a.expira_em).getTime() > Date.now()) && (!a.excluir_apos_leitura_em || new Date(a.excluir_apos_leitura_em).getTime() > Date.now()) && !lidosIds.has(a.id));
+            const pendentes = (avisos || []).filter(a => (!a.expira_em || new Date(a.expira_em).getTime() > Date.now()) && (!a.excluir_apos_leitura_em || new Date(a.excluir_apos_leitura_em).getTime() > Date.now()) && !lidosIds.has(String(a.id)));
             setCount('central-count-avisos', pendentes.length);
             tbody.innerHTML = pendentes.length ? pendentes.slice(0,80).map(a => `<tr><td>${safeHtml(dtBr(a.created_at))}</td><td class="font-bold text-slate-700">${safeHtml(a.titulo || '-')}</td><td><span class="central-chip green">${safeHtml(a.autor || '-')}</span></td></tr>`).join('') : linhaVazia(3,'Nenhum aviso não lido.');
         } catch(e) {
