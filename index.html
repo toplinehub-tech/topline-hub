@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.01.avisos-expiracao-v2";
+        window.TOPLINE_APP_VERSION = "2026.12.01.avisos-ordenados-v1";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -9366,6 +9366,10 @@ carregarAvisos = async function() {
             if (filtro === 'lidos') return lidosIds.has(String(a.id));
             if (filtro === 'nao_lidos') return !lidosIds.has(String(a.id));
             return true;
+        }).sort((a, b) => {
+            // Nao lidos primeiro; dentro de cada grupo, mais recentes primeiro.
+            return Number(lidosIds.has(String(a.id))) - Number(lidosIds.has(String(b.id)))
+                || (new Date(b.created_at).getTime() || 0) - (new Date(a.created_at).getTime() || 0);
         });
 
         const naoLidosCount = avisosVisiveis.filter(a => !lidosIds.has(String(a.id))).length;
