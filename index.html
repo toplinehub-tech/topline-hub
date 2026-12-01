@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.10.20.reset-persistente-v2";
+        window.TOPLINE_APP_VERSION = "2026.12.01.avisos-expiracao-v2";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -3802,6 +3802,17 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 <button id="btn-parcelamentos-inativos" onclick="setParcelamentosStatus('inativos')" class="btn-mini text-red-700 border-red-200 bg-red-50">INATIVOS</button>
             `;
             container.appendChild(parcelSubfilters);
+            const naoTemBtn = document.createElement('button');
+            naoTemBtn.id = 'btn-nao-tem';
+            naoTemBtn.className = 'btn-mini';
+            naoTemBtn.innerText = 'NÃO TEM';
+            naoTemBtn.onclick = () => {
+                const ativar = activeStatus !== 'nao-tem';
+                resetAllFilters();
+                if (ativar) activeStatus = 'nao-tem';
+                renderTable();
+            };
+            container.appendChild(naoTemBtn);
 
             const commContainer = document.getElementById('commDocFilters');
             docList.forEach(doc => {
@@ -5024,6 +5035,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
 
         function getStatus(val, row, col) {
             const strVal = normalizarStatusPlanilha(val);
+            if (strVal === "NAO TEM") return "nao-tem";
             if (strVal === "SEM NECESSIDADE") return 'concluido';
             if (strVal === "CONCLUIDO" || strVal === "CONCLUIDA" || strVal === "OK") return 'concluido';
             if (strVal === "EM ANDAMENTO" || strVal === "ANDAMENTO") return 'andamento';
@@ -5060,7 +5072,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             renderTable();
         }
 
-        function toggleDocFilter(d) { 
+        function toggleDocFilter(d) {
+            if (activeStatus === "nao-tem") activeStatus = null; 
             activeDoc = (activeDoc === d) ? null : d;
             activeParcelamentos = false;
             activeParcelamentosStatus = null;
@@ -5180,6 +5193,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function toggleParcelamentosFilter() {
+            if (activeStatus === "nao-tem") activeStatus = null;
             activeParcelamentos = !activeParcelamentos;
             activeDoc = null;
             activeDividas = false;
@@ -5191,6 +5205,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function setParcelamentosStatus(status) {
+            if (activeStatus === "nao-tem") activeStatus = null;
             activeParcelamentos = true;
             activeParcelamentosStatus = (activeParcelamentosStatus === status) ? null : status;
             activeDoc = null;
@@ -5283,7 +5298,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                     return activeParcelamentosStatus ? parcelStatus === activeParcelamentosStatus : !!parcelStatus;
                 }
                 if (activeDoc) return activeStatus ? getStatus(row[activeDoc], row, activeDoc) === activeStatus : row[activeDoc];
-                if (activeStatus) return headers.some(h => getStatus(row[h], row, h) === activeStatus);
+                if (activeStatus === 'nao-tem') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && getStatus(row[h], row, h) === 'nao-tem');
+        if (activeStatus) return headers.some(h => getStatus(row[h], row, h) === activeStatus);
                 return true;
             });
             body.innerHTML = filtered.map(row => `<tr>${visibleHeaders.map(h => {
@@ -9126,11 +9142,16 @@ function executarBuscaGlobal(valor) {
 }
 
 function updateActiveFilterTags() {
+    const naoTemBtn = document.getElementById('btn-nao-tem');
+    if (naoTemBtn) {
+        naoTemBtn.classList.toggle('doc-btn-active', activeStatus === 'nao-tem');
+        naoTemBtn.setAttribute('aria-pressed', String(activeStatus === 'nao-tem'));
+    }
     const box = document.getElementById('activeFilterTags');
     if (!box) return;
     const tags = [];
     if (activeDoc) tags.push('Doc: ' + activeDoc);
-    if (activeStatus) tags.push('Status: ' + activeStatus);
+    if (activeStatus) tags.push('Status: ' + (activeStatus === 'nao-tem' ? 'Não tem' : activeStatus));
     if (activeParcelamentos) tags.push('Parcelamentos' + (activeParcelamentosStatus ? ': ' + activeParcelamentosStatus : ''));
     if (activeDividas) tags.push('Dívidas');
     box.innerHTML = tags.map(t => '<span class="filter-tag selected-filter-hint">' + escapeHtml(t) + '</span>').join('');
@@ -9332,7 +9353,7 @@ carregarAvisos = async function() {
 
         // A aba Avisos deve mostrar todo o histórico de mensagens.
         // O filtro controla somente se serão mostradas todas, lidas ou não lidas.
-        const avisosVisiveis = (avisos || []).filter(a => !a.expira_em || new Date(a.expira_em).getTime() > Date.now());
+        const avisosVisiveis = (avisos || []).filter(a => (!a.expira_em || new Date(a.expira_em).getTime() > Date.now()) && (!a.excluir_apos_leitura_em || new Date(a.excluir_apos_leitura_em).getTime() > Date.now()));
         const listaFiltrada = avisosVisiveis.filter(a => {
             if (filtro === 'lidos') return lidosIds.has(a.id);
             if (filtro === 'nao_lidos') return !lidosIds.has(a.id);
@@ -9598,6 +9619,7 @@ renderTable = function() {
             return activeParcelamentosStatus ? parcelStatus === activeParcelamentosStatus : !!parcelStatus;
         }
         if (activeDoc) return activeStatus ? getStatus(row[activeDoc], row, activeDoc) === activeStatus : row[activeDoc];
+        if (activeStatus === 'nao-tem') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && getStatus(row[h], row, h) === 'nao-tem');
         if (activeStatus) return headers.some(h => getStatus(row[h], row, h) === activeStatus);
         return true;
     }).sort((a,b) => (isFavorito(b.CLIENTE) ? 1 : 0) - (isFavorito(a.CLIENTE) ? 1 : 0));
@@ -9613,7 +9635,7 @@ renderTable = function() {
         const colArg = JSON.stringify(h);
         if (h === 'CLIENTE') return '<td class="col-fixed' + hi.cls + '" style="cursor:pointer;' + hi.style + '" title="Clique para gerenciar este cliente" onclick="abrirModalInativarCliente(' + rawData.indexOf(row) + ')">' + escapeHtml(val) + '</td>';
         return '<td class="' + (s||'') + hi.cls + '" style="' + hi.style + '" onclick="openEditCell(' + rawData.indexOf(row) + ', ' + colArg.replace(/"/g, '&quot;') + ')">' + escapeHtml(val) + '</td>';
-    }).join('') + '</tr>').join('') : '<tr><td colspan="' + headersComFav.length + '" class="text-center py-10 text-slate-400">Nenhuma empresa com a palavra dívida encontrada.</td></tr>';
+    }).join('') + '</tr>').join('') : '<tr><td colspan="' + headersComFav.length + '" class="text-center py-10 text-slate-400">' + (activeStatus === 'nao-tem' ? 'Nenhuma empresa com status NÃO TEM encontrada.' : activeDividas ? 'Nenhuma empresa com a palavra dívida encontrada.' : 'Nenhuma empresa encontrada.') + '</td></tr>';
 
     renderizarMobileCards(filtered, visibleHeaders);
     updateAnalytics(); renderizarFavoritosPanel(); if (alertasVisivel) renderizarAlertasPanel();
@@ -10749,7 +10771,7 @@ async function abrirHistoricoModal(cliente, documento) {
             const { data: lidos, error: errLidos } = await sb.from('avisos_lidos').select('*').eq('usuario', (window.currentUser || currentUser || ''));
             if (errLidos) throw errLidos;
             const lidosIds = new Set((lidos || []).map(l => l.aviso_id));
-            const pendentes = (avisos || []).filter(a => (!a.expira_em || new Date(a.expira_em).getTime() > Date.now()) && !lidosIds.has(a.id));
+            const pendentes = (avisos || []).filter(a => (!a.expira_em || new Date(a.expira_em).getTime() > Date.now()) && (!a.excluir_apos_leitura_em || new Date(a.excluir_apos_leitura_em).getTime() > Date.now()) && !lidosIds.has(a.id));
             setCount('central-count-avisos', pendentes.length);
             tbody.innerHTML = pendentes.length ? pendentes.slice(0,80).map(a => `<tr><td>${safeHtml(dtBr(a.created_at))}</td><td class="font-bold text-slate-700">${safeHtml(a.titulo || '-')}</td><td><span class="central-chip green">${safeHtml(a.autor || '-')}</span></td></tr>`).join('') : linhaVazia(3,'Nenhum aviso não lido.');
         } catch(e) {
