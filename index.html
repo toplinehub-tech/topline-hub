@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.04.certidoes-divida-v2";
+        window.TOPLINE_APP_VERSION = "2026.12.04.certidoes-divida-v3";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -5045,7 +5045,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const diff = Math.ceil((dataVal - hoje) / 86400000);
             if (diff < 0) return 'vencido';
             if (diff <= 30) return '30';
-            if (normalizarStatusPlanilha(col) === 'CTM') return 'ok';
+            if (['CTM', 'CERTIFICADO DIGITAL'].includes(normalizarStatusPlanilha(col))) return 'ok';
             if (diff <= 60) return '60';
             if (diff <= 90) return '90';
             return 'ok';
