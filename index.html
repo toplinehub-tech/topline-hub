@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.01.avisos-ordenados-v1";
+        window.TOPLINE_APP_VERSION = "2026.12.04.certidoes-divida-v1";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -4838,7 +4838,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const reminder = document.getElementById('andamentoReminderContainer');
             if (reminder) reminder.classList.toggle('hidden', option !== 'andamento');
             [5,10].forEach(d => { const btn = document.getElementById('andamento-lembrete-' + d); if (btn) btn.classList.remove('option-selected'); });
-            if (option === 'data' || option === 'divida') { document.getElementById('datePickerContainer').classList.remove('hidden'); const lbl=document.getElementById('datePickerLabel'); if(lbl) lbl.textContent = option === 'divida' ? 'Data da dívida' : 'Selecione a data'; }
+            if (option === 'data') { document.getElementById('datePickerContainer').classList.remove('hidden'); const lbl=document.getElementById('datePickerLabel'); if(lbl) lbl.textContent = option === 'divida' ? 'Data da dívida' : 'Selecione a data'; }
         }
 
         async function saveEdit() {
@@ -4855,10 +4855,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 if (!dataInput) { showNotification('Selecione uma data', true); return; }
                 valorParaSalvar = dataInput;
             } else if (selectedOption === 'divida') {
-                const dataInput = document.getElementById('dateValue').value;
-                if (!dataInput) { showNotification('Selecione a data da dívida', true); return; }
-                const [ano,mes,dia] = dataInput.split('-');
-                valorParaSalvar = `DIVIDA - ${dia}/${mes}/${ano}`;
+                valorParaSalvar = "DIVIDA";
             }
 
             // Captura observação
@@ -5048,6 +5045,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const diff = Math.ceil((dataVal - hoje) / 86400000);
             if (diff < 0) return 'vencido';
             if (diff <= 30) return '30';
+            if (['CTM', 'CND'].includes(normalizarStatusPlanilha(col))) return 'ok';
             if (diff <= 60) return '60';
             if (diff <= 90) return '90';
             return 'ok';
