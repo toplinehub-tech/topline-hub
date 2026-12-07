@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.07.certif-digital-filtro-v4";
+        window.TOPLINE_APP_VERSION = "2026.12.07.sem-necessidade-v5";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -3814,6 +3814,17 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 renderTable();
             };
             container.appendChild(naoTemBtn);
+            const semNecessidadeBtn = document.createElement('button');
+            semNecessidadeBtn.id = 'btn-sem-necessidade';
+            semNecessidadeBtn.className = 'btn-mini';
+            semNecessidadeBtn.innerText = 'SEM NECESSIDADE';
+            semNecessidadeBtn.onclick = () => {
+                const ativar = activeStatus !== 'sem-necessidade';
+                resetAllFilters();
+                if (ativar) activeStatus = 'sem-necessidade';
+                renderTable();
+            };
+            container.appendChild(semNecessidadeBtn);
 
             const commContainer = document.getElementById('commDocFilters');
             docList.forEach(doc => {
@@ -5072,7 +5083,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function toggleDocFilter(d) {
-            if (activeStatus === "nao-tem") activeStatus = null; 
+            if (["nao-tem", "sem-necessidade"].includes(activeStatus)) activeStatus = null; 
             activeDoc = (activeDoc === d) ? null : d;
             activeParcelamentos = false;
             activeParcelamentosStatus = null;
@@ -5192,7 +5203,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function toggleParcelamentosFilter() {
-            if (activeStatus === "nao-tem") activeStatus = null;
+            if (["nao-tem", "sem-necessidade"].includes(activeStatus)) activeStatus = null;
             activeParcelamentos = !activeParcelamentos;
             activeDoc = null;
             activeDividas = false;
@@ -5204,7 +5215,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function setParcelamentosStatus(status) {
-            if (activeStatus === "nao-tem") activeStatus = null;
+            if (["nao-tem", "sem-necessidade"].includes(activeStatus)) activeStatus = null;
             activeParcelamentos = true;
             activeParcelamentosStatus = (activeParcelamentosStatus === status) ? null : status;
             activeDoc = null;
@@ -5250,6 +5261,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 return getFilterColor(status || 'doc');
             }
             if (activeDoc && h === activeDoc) return getFilterColor(activeStatus || 'doc');
+            if (activeStatus === 'sem-necessidade' && row && h !== 'CLIENTE' && h !== 'CNPJ' && normalizarStatusPlanilha(row[h]) === 'SEM NECESSIDADE') return getFilterColor('doc');
             if (!activeDoc && activeStatus && row && getStatus(row[h], row, h) === activeStatus) return getFilterColor(activeStatus);
             return null;
         }
@@ -5299,7 +5311,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                     return activeParcelamentosStatus ? parcelStatus === activeParcelamentosStatus : !!parcelStatus;
                 }
                 if (activeDoc) return activeStatus ? getStatus(row[activeDoc], row, activeDoc) === activeStatus : row[activeDoc];
-                if (activeStatus === 'nao-tem') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && getStatus(row[h], row, h) === 'nao-tem');
+                if (activeStatus === 'sem-necessidade') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && normalizarStatusPlanilha(row[h]) === 'SEM NECESSIDADE');
+        if (activeStatus === 'nao-tem') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && getStatus(row[h], row, h) === 'nao-tem');
         if (activeStatus) return headers.some(h => getStatus(row[h], row, h) === activeStatus);
                 return true;
             });
@@ -9148,11 +9161,16 @@ function updateActiveFilterTags() {
         naoTemBtn.classList.toggle('doc-btn-active', activeStatus === 'nao-tem');
         naoTemBtn.setAttribute('aria-pressed', String(activeStatus === 'nao-tem'));
     }
+    const semNecessidadeBtn = document.getElementById('btn-sem-necessidade');
+    if (semNecessidadeBtn) {
+        semNecessidadeBtn.classList.toggle('doc-btn-active', activeStatus === 'sem-necessidade');
+        semNecessidadeBtn.setAttribute('aria-pressed', String(activeStatus === 'sem-necessidade'));
+    }
     const box = document.getElementById('activeFilterTags');
     if (!box) return;
     const tags = [];
     if (activeDoc) tags.push('Doc: ' + activeDoc);
-    if (activeStatus) tags.push('Status: ' + (activeStatus === 'nao-tem' ? 'Não tem' : activeStatus));
+    if (activeStatus) tags.push('Status: ' + (activeStatus === 'nao-tem' ? 'Não tem' : activeStatus === 'sem-necessidade' ? 'Sem necessidade' : activeStatus));
     if (activeParcelamentos) tags.push('Parcelamentos' + (activeParcelamentosStatus ? ': ' + activeParcelamentosStatus : ''));
     if (activeDividas) tags.push('Dívidas');
     box.innerHTML = tags.map(t => '<span class="filter-tag selected-filter-hint">' + escapeHtml(t) + '</span>').join('');
@@ -9639,6 +9657,7 @@ renderTable = function() {
             return activeParcelamentosStatus ? parcelStatus === activeParcelamentosStatus : !!parcelStatus;
         }
         if (activeDoc) return activeStatus ? getStatus(row[activeDoc], row, activeDoc) === activeStatus : row[activeDoc];
+        if (activeStatus === 'sem-necessidade') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && normalizarStatusPlanilha(row[h]) === 'SEM NECESSIDADE');
         if (activeStatus === 'nao-tem') return headers.some(h => h !== 'CLIENTE' && h !== 'CNPJ' && getStatus(row[h], row, h) === 'nao-tem');
         if (activeStatus) return headers.some(h => getStatus(row[h], row, h) === activeStatus);
         return true;
@@ -9655,7 +9674,7 @@ renderTable = function() {
         const colArg = JSON.stringify(h);
         if (h === 'CLIENTE') return '<td class="col-fixed' + hi.cls + '" style="cursor:pointer;' + hi.style + '" title="Clique para gerenciar este cliente" onclick="abrirModalInativarCliente(' + rawData.indexOf(row) + ')">' + escapeHtml(val) + '</td>';
         return '<td class="' + (s||'') + hi.cls + '" style="' + hi.style + '" onclick="openEditCell(' + rawData.indexOf(row) + ', ' + colArg.replace(/"/g, '&quot;') + ')">' + escapeHtml(val) + '</td>';
-    }).join('') + '</tr>').join('') : '<tr><td colspan="' + headersComFav.length + '" class="text-center py-10 text-slate-400">' + (activeStatus === 'nao-tem' ? 'Nenhuma empresa com status NÃO TEM encontrada.' : activeDividas ? 'Nenhuma empresa com a palavra dívida encontrada.' : 'Nenhuma empresa encontrada.') + '</td></tr>';
+    }).join('') + '</tr>').join('') : '<tr><td colspan="' + headersComFav.length + '" class="text-center py-10 text-slate-400">' + (activeStatus === 'sem-necessidade' ? 'Nenhuma empresa com status SEM NECESSIDADE encontrada.' : activeStatus === 'nao-tem' ? 'Nenhuma empresa com status NÃO TEM encontrada.' : activeDividas ? 'Nenhuma empresa com a palavra dívida encontrada.' : 'Nenhuma empresa encontrada.') + '</td></tr>';
 
     renderizarMobileCards(filtered, visibleHeaders);
     updateAnalytics(); renderizarFavoritosPanel(); if (alertasVisivel) renderizarAlertasPanel();
