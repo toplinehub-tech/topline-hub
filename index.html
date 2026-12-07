@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.04.certidoes-divida-v3";
+        window.TOPLINE_APP_VERSION = "2026.12.07.certif-digital-filtro-v4";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -5045,7 +5045,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const diff = Math.ceil((dataVal - hoje) / 86400000);
             if (diff < 0) return 'vencido';
             if (diff <= 30) return '30';
-            if (['CTM', 'CERTIFICADO DIGITAL'].includes(normalizarStatusPlanilha(col))) return 'ok';
+            if (['CTM', 'CERTIFICADO DIGITAL', 'CERTIF.DIGITAL', 'CERTIF. DIGITAL'].includes(normalizarStatusPlanilha(col))) return 'ok';
             if (diff <= 60) return '60';
             if (diff <= 90) return '90';
             return 'ok';
@@ -5264,13 +5264,15 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
 
         function getVisibleHeadersForCurrentFilter() {
             const base = ['CLIENTE', 'CNPJ'];
+            const ocultarCertificado = ['60', '90'].includes(activeStatus);
+            const colunasDisponiveis = ocultarCertificado ? headers.filter(h => !['CERTIF.DIGITAL', 'CERTIF. DIGITAL', 'CERTIFICADO DIGITAL'].includes(normalizarStatusPlanilha(h))) : headers;
             let filtroColuna = null;
             if (activeDividas && activeDoc) filtroColuna = activeDoc;
             else if (activeParcelamentos) filtroColuna = 'PARCELAMENTOS';
             else if (activeDoc) filtroColuna = activeDoc;
-            else if (activeStatus) return headers;
-            if (!filtroColuna) return headers;
-            return base.concat([filtroColuna]).filter((h, idx, arr) => headers.includes(h) && arr.indexOf(h) === idx);
+            else if (activeStatus) return colunasDisponiveis;
+            if (!filtroColuna) return colunasDisponiveis;
+            return base.concat([filtroColuna]).filter((h, idx, arr) => colunasDisponiveis.includes(h) && arr.indexOf(h) === idx);
         }
 
         function renderTable() {
