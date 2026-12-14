@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.14.supabase-v3-gestao";
+        window.TOPLINE_APP_VERSION = "2026.12.14.supabase-v4-dev";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -3986,8 +3986,8 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
             const {data,error}=await supabaseClient.rpc('topline_meu_acesso');
             if(error)throw Error('Não foi possível verificar o primeiro acesso. Confirme a instalação do SQL.');
             if(!data||!USUARIOS_PERFIS.includes(data.perfil))throw Error('Conta sem perfil autorizado. Consulte o administrador.');
-            if(data.reset_pendente)throw Error('Sua senha está em processo de redefinição. Consulte Ingrid ou Nikolas.');
-            if(data.bloqueado)throw Error('Seu acesso ao TopLine Hub foi bloqueado. Consulte Ingrid ou Nikolas.');
+            if(data.reset_pendente)throw Error('Sua senha está em processo de redefinição. Consulte Ingrid, Nikolas ou Dev.');
+            if(data.bloqueado)throw Error('Seu acesso ao TopLine Hub foi bloqueado. Consulte Ingrid, Nikolas ou Dev.');
             return data;
         }
         async function restaurarSessaoSupabase(){
@@ -4251,7 +4251,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
 
 
         // Gestão de acesso: autenticação e autorização reais são conferidas no banco/Edge Function.
-        const TOPLINE_ADM_GESTORES=Object.freeze(['Ingrid','Nikolas']);
+        const TOPLINE_ADM_GESTORES=Object.freeze(['Ingrid','Nikolas','Dev']);
         const TOPLINE_ADM_COLABORADORES=Object.freeze(['Jordan','Ryan','Patricia','Sirlene','Brenda']);
         let toplineContasEmCurso=false,toplineContasItens=[],toplineSessaoVerificando=false;
 
@@ -4373,7 +4373,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
             const mensagens={
                 CONFIGURACAO_INCOMPLETA:'A função ou a senha padrão ainda não foi configurada no Supabase.',
                 SESSAO_INVALIDA:'Sessão inválida. Saia e entre novamente.',
-                ACESSO_NEGADO:'O servidor recusou: somente Ingrid e Nikolas podem redefinir senhas.',
+                ACESSO_NEGADO:'O servidor recusou: somente Ingrid, Nikolas e Dev podem redefinir senhas.',
                 PERFIL_INVALIDO:'Este perfil não pode ser redefinido.',
                 RESET_NAO_INICIADO:'A redefinição não foi iniciada. Atualize a lista e verifique se há outra operação em andamento.',
                 RESET_PENDENTE:'A redefinição não foi confirmada. A conta pode ficar suspensa por segurança. Atualize a lista; se persistir, aguarde 15 minutos e repita o reset.',
@@ -4431,7 +4431,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
             try{
                 if(sessionStorage.getItem('topline_sessao_invalidada')==='1'){
                     sessionStorage.removeItem('topline_sessao_invalidada');
-                    toplineStatusInicializacao('Sua sessão foi encerrada. Consulte Ingrid ou Nikolas ou entre novamente.',true);
+                    toplineStatusInicializacao('Sua sessão foi encerrada. Consulte Ingrid, Nikolas ou Dev ou entre novamente.',true);
                 }
             }catch(_){}
         });
