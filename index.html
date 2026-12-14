@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.07.sem-necessidade-v5";
+        window.TOPLINE_APP_VERSION = "2026.12.14.supabase-v1";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -222,7 +222,6 @@ function montarTextoHistorico(item) {
     <title>TopLineHub | Gestão Integrada </title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
@@ -1413,6 +1412,7 @@ body.agenda-modal-open { overflow:hidden; }
                 <div class="mb-3"><div id="login-avatar" class="login-avatar">--</div></div>
                 <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Bem-vindo(a), <span id="login-nome-exibido" class="text-emerald-600"></span></p>
                 <div class="login-hint text-[10px] text-slate-500 mb-4">Digite sua senha para continuar. Pressione <b>Enter</b> para acessar.</div>
+                <input id="login-email-input" type="email" autocomplete="username" placeholder="E-mail cadastrado no Supabase" class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 mb-3 text-sm text-center" onkeydown="if(event.key==='Enter') document.getElementById('login-senha-input').focus()">
                 <div class="relative mb-4 login-password-wrap">
                     <input type="password" id="login-senha-input" placeholder="Senha" autocomplete="current-password"
                         class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 pr-12 text-sm text-center font-bold focus:border-emerald-500 focus:outline-none transition"
@@ -1421,10 +1421,7 @@ body.agenda-modal-open { overflow:hidden; }
                         <span id="senha-eye-icon">👁️</span>
                     </button>
                 </div>
-                <div class="flex items-center gap-2 mb-4">
-                    <input type="checkbox" id="salvar-senha-check" class="w-4 h-4 rounded border-slate-300 cursor-pointer">
-                    <label for="salvar-senha-check" class="text-xs text-slate-600 cursor-pointer">Lembrar minha senha</label>
-                </div>
+                <p class="text-[10px] text-slate-400 mb-4">Acesso autenticado pelo Supabase. Use a conta cadastrada para este perfil.</p>
                 <div id="login-erro" class="login-error-box mb-3 hidden"><span>⚠️</span><span id="login-erro-text">Senha incorreta. Tente novamente.</span></div>
                 <div class="flex gap-3">
                     <button onclick="voltarLogin()" class="flex-1 py-3 bg-slate-100 text-slate-500 rounded-xl font-bold text-xs hover:bg-slate-200 transition">Voltar</button>
@@ -1495,6 +1492,7 @@ body.agenda-modal-open { overflow:hidden; }
                     <div class="flex items-center gap-2">
 
                         <div class="user-badge flex items-center gap-2 py-1 px-3"><span id="current-user-name" class="text-[10px]">Usuário</span></div>
+                        <button id="btn-backup-supabase" onclick="exportarExcel()" class="utility-btn hidden" title="Baixar backup completo do banco em Excel">Backup</button>
                         <button id="postitOpenBtn" onclick="togglePostit()" class="postit-icon-btn" title="Abrir minhas anotações">📝</button>
                         <button onclick="logout()" class="p-2 hover:bg-slate-100 rounded-lg transition text-slate-400 hover:text-red-500">Sair</button>
                     </div>
@@ -1569,10 +1567,10 @@ body.agenda-modal-open { overflow:hidden; }
                     <div class="alugueis-page-head">
                         <div>
                             <h2>Aluguéis</h2>
-                            <p>Gestão dos DARFs de aluguel por cliente, conectada diretamente à planilha Google Sheets DARF ALUGUEL. As informações são carregadas sem importação manual.</p>
+                            <p>Gestão dos DARFs de aluguel por cliente, com dados salvos diretamente no Supabase.</p>
                         </div>
                         <div class="alugueis-head-actions">
-                            <button onclick="alugueisCarregarBanco(true, true)" class="alugueis-action-btn alugueis-action-primary">Atualizar do Sheets</button>
+                            <button onclick="alugueisCarregarBanco(true, true)" class="alugueis-action-btn alugueis-action-primary">Atualizar do banco</button>
                         </div>
                     </div>
 
@@ -3216,7 +3214,7 @@ body.agenda-modal-open { overflow:hidden; }
       if (typeof showNotification === 'function') showNotification('Cliente não encontrado no Painel.', true);
       return;
     }
-    clienteInativacaoIndex = idx;
+    clienteInativacaoIndex = row.__toplineId || null;
     const nome = row.CLIENTE || row.Cliente || row.cliente || '-';
     const cnpj = row.CNPJ || row.Cnpj || row.cnpj || '';
     document.getElementById('inativarClienteNome').textContent = nome;
@@ -3250,67 +3248,10 @@ body.agenda-modal-open { overflow:hidden; }
     el.className = 'mt-3 rounded-xl p-3 text-[10px] font-bold ' + (erro ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200');
   }
 
-  function moverClienteNoGoogleSheets(cliente, cnpj){
-    return new Promise((resolve, reject) => {
-      if (typeof URL_SCRIPT_GOOGLE === 'undefined' || !URL_SCRIPT_GOOGLE) return reject(new Error('Integração do Google Sheets não configurada.'));
-      const callback = 'topline_inativar_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
-      const params = new URLSearchParams({
-        action: 'inativarCliente',
-        cliente: cliente || '',
-        cnpj: cnpj || '',
-        usuario: (typeof currentUser !== 'undefined' ? currentUser : '') || 'Sistema',
-        callback
-      });
-      let script = null;
-      const timeout = setTimeout(() => cleanup(new Error('Tempo limite ao atualizar o Google Sheets.')), 30000);
-      function cleanup(err, response){
-        clearTimeout(timeout);
-        try { delete window[callback]; } catch(e) {}
-        if (script && script.parentNode) script.parentNode.removeChild(script);
-        err ? reject(err) : resolve(response);
-      }
-      window[callback] = function(resp){
-        if (resp && resp.success) cleanup(null, resp);
-        else cleanup(new Error(resp?.error || 'Não foi possível mover o cliente no Google Sheets.'));
-      };
-      script = document.createElement('script');
-      script.src = URL_SCRIPT_GOOGLE + '?' + params.toString() + '&_v=' + Date.now();
-      script.onerror = () => cleanup(new Error('Falha de comunicação com o Google Apps Script.'));
-      document.body.appendChild(script);
-    });
-  }
-
-  async function salvarInativacaoSupabase(row, observacao){
-    if (typeof supabaseClient === 'undefined' || !supabaseClient) throw new Error('Supabase não configurado.');
-    const nome = String(row.CLIENTE || row.Cliente || row.cliente || '').trim();
-    const cnpj = String(row.CNPJ || row.Cnpj || row.cnpj || '').trim();
-    const payload = {
-      cnpj: cnpj || null,
-      cliente: nome,
-      documento: 'CLIENTE INATIVO',
-      data_cadastro: new Date().toISOString().slice(0,10),
-      status: 'inativo',
-      situacao: 'inativo',
-      enviado: false,
-      observacao: String(observacao || '').trim(),
-      data_status: new Date().toISOString().slice(0,10),
-      criado_por: (typeof currentUser !== 'undefined' ? currentUser : '') || 'Sistema',
-      atualizado_por: (typeof currentUser !== 'undefined' ? currentUser : '') || 'Sistema',
-      updated_at: new Date().toISOString()
-    };
-    const { data, error } = await supabaseClient.from('clientes_inativos').insert([payload]).select();
-    if (error) throw error;
-    return data?.[0] || payload;
-  }
-
-  async function removerRegistroSupabaseSeNecessario(id){
-    if (!id || typeof supabaseClient === 'undefined' || !supabaseClient) return;
-    try { await supabaseClient.from('clientes_inativos').delete().eq('id', id); } catch(e) { console.warn('Não foi possível desfazer o registro de inativação.', e); }
-  }
 
   window.confirmarInativacaoCliente = async function(){
     if (clienteInativacaoEmProcesso || clienteInativacaoIndex === null) return;
-    const row = (typeof rawData !== 'undefined' && rawData[clienteInativacaoIndex]) ? rawData[clienteInativacaoIndex] : null;
+    const row = (typeof rawData !== 'undefined' ? rawData.find(r=>r.__toplineId===clienteInativacaoIndex) : null);
     if (!row) return statusInativacao('Cliente não encontrado no Painel.', true);
 
     const nome = String(row.CLIENTE || row.Cliente || row.cliente || '').trim();
@@ -3322,23 +3263,17 @@ body.agenda-modal-open { overflow:hidden; }
     const btn = document.getElementById('btnConfirmarInativacao');
     if (btn) { btn.disabled = true; btn.textContent = 'Inativando...'; }
     statusInativacao('Registrando a inativação...', false);
-    let registroBanco = null;
 
     try {
-      // 1) grava observação no banco. Se o Sheets falhar, o registro é desfeito para não deixar estados divergentes.
-      registroBanco = await salvarInativacaoSupabase(row, observacao);
-      statusInativacao('Movendo o cliente para CLIENTES INATIVOS no Google Sheets...', false);
-
-      // 2) o Apps Script copia a linha inteira e só depois exclui da aba VENCIMENTOS.
-      await moverClienteNoGoogleSheets(nome, cnpj);
-      if (typeof window.toplineAdicionarCacheInativo === 'function') window.toplineAdicionarCacheInativo(nome, cnpj);
-
-      // 3) retira da memória do Painel somente após banco + Sheets concluírem.
+      statusInativacao('Movendo o cliente no Supabase...', false);
+      await toplineMover(row,'CLIENTES INATIVOS',observacao);
+      // Remove da interface somente após a confirmação do banco.
       if (typeof rawData !== 'undefined' && Array.isArray(rawData)) {
         const pos = rawData.indexOf(row);
         if (pos >= 0) rawData.splice(pos, 1);
       }
       clienteInativacaoIndex = null;
+      await carregarBaseSupabase(false);
       if (typeof renderTable === 'function') renderTable();
       if (typeof updateAnalytics === 'function') updateAnalytics();
       if (typeof carregarCadastroExtra === 'function') {
@@ -3352,7 +3287,7 @@ body.agenda-modal-open { overflow:hidden; }
       }, 700);
     } catch(e) {
       console.error('Erro ao inativar cliente:', e);
-      if (registroBanco?.id) await removerRegistroSupabaseSeNecessario(registroBanco.id);
+      await carregarBaseSupabase(false);
       statusInativacao('Erro ao inativar: ' + (e.message || 'erro desconhecido'), true);
       clienteInativacaoEmProcesso = false;
       if (btn) { btn.disabled = false; btn.textContent = 'Deixar inativo'; }
@@ -3402,10 +3337,8 @@ body.agenda-modal-open { overflow:hidden; }
   };
   window.fecharModalAtivarCliente=function(){ if(ativacaoEmProcesso)return; const m=document.getElementById('modalAtivarCliente');if(m){m.classList.add('hidden');m.classList.remove('flex');}clienteAtivacao=null; };
   function statusAtivacao(msg,erro){const e=document.getElementById('ativarClienteStatus');if(!e)return;e.textContent=msg;e.className='mt-3 rounded-xl p-3 text-[10px] font-bold '+(erro?'bg-rose-50 text-rose-700 border border-rose-200':'bg-emerald-50 text-emerald-700 border border-emerald-200');}
-  function chamarAcaoAtivacaoV8(action,cliente,cnpj){return new Promise((resolve,reject)=>{if(typeof URL_SCRIPT_GOOGLE==='undefined'||!URL_SCRIPT_GOOGLE)return reject(new Error('Integração do Google Sheets não configurada.'));const cb='topline_v8_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);const p=new URLSearchParams({action:action,cliente:cliente||'',cnpj:cnpj||'',usuario:(typeof currentUser!=='undefined'?currentUser:'')||'Sistema',callback:cb});let s=null;const t=setTimeout(()=>done(new Error('Tempo limite ao atualizar o Google Sheets.')),35000);function done(err,r){clearTimeout(t);try{delete window[cb]}catch(e){}if(s&&s.parentNode)s.parentNode.removeChild(s);err?reject(err):resolve(r)}window[cb]=r=>{if(!r||r.success!==true||r.verified!==true)return done(new Error(r?.error||'A operação não foi confirmada no Google Sheets.'));if(String(r.version||'').indexOf('V8-LIMPA')===-1)return done(new Error('A implantação do Apps Script não está na V8 LIMPA. Atualize a implantação antes de tentar novamente.'));done(null,r)};s=document.createElement('script');s.src=URL_SCRIPT_GOOGLE+'?'+p.toString()+'&_v='+Date.now();s.onerror=()=>done(new Error('Falha de comunicação com o Google Apps Script.'));document.body.appendChild(s);});}
-  async function moverParaVencimentos(cliente,cnpj){const copia=await chamarAcaoAtivacaoV8('prepararAtivacaoV8',cliente,cnpj);if(!copia||copia.copied!==true)throw new Error('A cópia para VENCIMENTOS não foi confirmada. O cliente continua em CLIENTES INATIVOS.');const final=await chamarAcaoAtivacaoV8('finalizarAtivacaoV8',cliente,cnpj);if(!final||final.finalized!==true)throw new Error('A etapa final não foi confirmada. Verifique as duas abas antes de repetir.');return final;}
-  async function salvarHistoricoAtivacao(row,obs){if(typeof supabaseClient==='undefined'||!supabaseClient)throw new Error('Supabase não configurado.');const nome=valorCampo(row,['CLIENTE','NOME','EMPRESA']),cnpj=valorCampo(row,['CNPJ','CPF/CNPJ','CPF CNPJ']);const hoje=new Date().toISOString().slice(0,10);const payload={cnpj:cnpj||null,cliente:nome,documento:'CLIENTE REATIVADO',data_cadastro:hoje,status:'ativo',situacao:'ativo',enviado:false,observacao:String(obs||'').trim(),data_status:hoje,criado_por:(typeof currentUser!=='undefined'?currentUser:'')||'Sistema',atualizado_por:(typeof currentUser!=='undefined'?currentUser:'')||'Sistema',updated_at:new Date().toISOString()};const {error}=await supabaseClient.from('clientes_inativos').insert([payload]);if(error)throw error;}
-  window.confirmarAtivacaoCliente=async function(){if(ativacaoEmProcesso||!clienteAtivacao)return;const row=clienteAtivacao,nome=valorCampo(row,['CLIENTE','NOME','EMPRESA']),cnpj=valorCampo(row,['CNPJ','CPF/CNPJ','CPF CNPJ']),obs=String(document.getElementById('ativarClienteObservacao')?.value||'').trim();if(!nome&&!cnpj)return statusAtivacao('Cliente/CNPJ não identificado.',true);ativacaoEmProcesso=true;const b=document.getElementById('btnConfirmarAtivacao');if(b){b.disabled=true;b.textContent='Ativando...';}try{statusAtivacao('Movendo o cliente para VENCIMENTOS no Google Sheets...',false);await moverParaVencimentos(nome,cnpj);statusAtivacao('Salvando a observação...',false);await salvarHistoricoAtivacao(row,obs);if(typeof window.toplineRemoverCacheInativo==='function')window.toplineRemoverCacheInativo(nome,cnpj);if(typeof carregarCadastroExtra==='function')await carregarCadastroExtra('inativos');if(typeof fetchGoogleSheets==='function')await fetchGoogleSheets(false);statusAtivacao('Cliente reativado com sucesso!',false);if(typeof showNotification==='function')showNotification('✅ Cliente reativado com sucesso.');setTimeout(()=>{ativacaoEmProcesso=false;window.fecharModalAtivarCliente();},700);return;}catch(e){console.error('Erro ao ativar cliente:',e);statusAtivacao('Erro ao ativar: '+(e?.message||e),true);}finally{if(ativacaoEmProcesso){ativacaoEmProcesso=false;if(b){b.disabled=false;b.textContent='Ativar cliente';}}}};
+
+  window.confirmarAtivacaoCliente=async function(){if(ativacaoEmProcesso||!clienteAtivacao)return;const row=clienteAtivacao,nome=valorCampo(row,['CLIENTE','NOME','EMPRESA']),cnpj=valorCampo(row,['CNPJ','CPF/CNPJ','CPF CNPJ']),obs=String(document.getElementById('ativarClienteObservacao')?.value||'').trim();if(!nome&&!cnpj)return statusAtivacao('Cliente/CNPJ não identificado.',true);ativacaoEmProcesso=true;const b=document.getElementById('btnConfirmarAtivacao');if(b){b.disabled=true;b.textContent='Ativando...';}try{statusAtivacao('Movendo cliente no Supabase...',false);await toplineMover(row,'VENCIMENTOS',obs);if(typeof carregarCadastroExtra==='function')await carregarCadastroExtra('inativos');if(typeof carregarBaseSupabase==='function')await carregarBaseSupabase(false);statusAtivacao('Cliente reativado com sucesso!',false);if(typeof showNotification==='function')showNotification('✅ Cliente reativado com sucesso.');setTimeout(()=>{ativacaoEmProcesso=false;window.fecharModalAtivarCliente();},700);return;}catch(e){console.error('Erro ao ativar cliente:',e);statusAtivacao('Erro ao ativar: '+(e?.message||e),true);}finally{if(ativacaoEmProcesso){ativacaoEmProcesso=false;if(b){b.disabled=false;b.textContent='Ativar cliente';}}}};
 })();
 </script>
 
@@ -3417,7 +3350,7 @@ body.agenda-modal-open { overflow:hidden; }
 #emendas-body td[tabindex] {cursor:text}
 </style>
 <script>
-/* Módulo isolado: não altera a integração Google Sheets existente. */
+/* Módulo isolado: não altera a integração Supabase existente. */
 const toplineNomes = ['Jordan','Sirlene','Ryan','Ingrid','Patricia'];
 let toplineResponsaveis = Object.create(null);
 let toplineRespCarregado = false;
@@ -3455,7 +3388,7 @@ function toplineEditarEmenda(td,id,campo){if(td.querySelector('input'))return;co
  const cancel=()=>renderCadastroExtra('emendas');inp.addEventListener('keydown',async e=>{if(e.key==='Escape')cancel();if(e.key!=='Enter')return;e.preventDefault();inp.disabled=true;try{const payload={[campo]:inp.value,atualizado_por:currentUser||'Sistema',updated_at:new Date().toISOString()};const {error}=await supabaseClient.from('emendas').update(payload).eq('id',id);if(error)throw error;await carregarCadastroExtra('emendas');}catch(err){inp.disabled=false;showNotification('Erro ao salvar emenda: '+err.message,true);}});
 }
 // Carregamento assíncrono separado da planilha; não bloqueia o Painel.
-window.addEventListener('load',()=>{setTimeout(toplineCarregarResponsaveis,1500);});
+window.addEventListener('load',()=>{if(toplinePronto)setTimeout(toplineCarregarResponsaveis,1500);});
 </script>
 
 <style>
@@ -3524,9 +3457,10 @@ const renderAnterior=renderTable;
 renderTable=function(){if(carregadoCnpjs)aplicarCnpjs();renderAnterior.apply(this,arguments);filtrarLinhasRenderizadas();ativarCnpjEdicao();};
 const resetAnterior=resetAllFilters;
 resetAllFilters=function(){filtroRespPainel='';const btn=document.getElementById('btn-resp-painel');if(btn){btn.classList.remove('active');btn.textContent='RESP. ▾';}resetAnterior.apply(this,arguments);};
-const fetchAnterior=fetchGoogleSheets;
-fetchGoogleSheets=async function(){const r=await fetchAnterior.apply(this,arguments);if(carregadoCnpjs){aplicarCnpjs();renderTable();}return r;};
-window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsPainel,1700);});
+const fetchAnterior=carregarBaseSupabase;
+carregarBaseSupabase=async function(){const r=await fetchAnterior.apply(this,arguments);if(carregadoCnpjs){aplicarCnpjs();renderTable();}return r;};
+window.toplineCarregarCnpjs=carregarCnpjsPainel;
+window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeout(carregarCnpjsPainel,1700);});
 })();
 </script>
 </body>
@@ -3537,30 +3471,17 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         // ============================================
         const SUPABASE_URL = "https://pstwlvyhbmmzpybkowqa.supabase.co";
         const SUPABASE_KEY = "sb_publishable_GmzLunKnwonGfUcyC4lL7w_HqPsfGIO";
-        const URL_SCRIPT_GOOGLE = "https://script.google.com/macros/s/AKfycbyeag7TuTEOnffpdKyoaXqLJQhFrglJG0KmrdUNYjkrrNiU5zjrD1f4_PmuK56yASc6/exec";
-        const SHEET_SENHAS_NOME = "SENHAS";
-        
+
+
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         window.supabaseClient = supabaseClient;
-        
-        const BASE_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSYP4-YzYEM_345_PWgfqmlD9id6viNFT91g6BhLVEnQ1kOfwQxO5THy6Z_IpiPec5Xc2FGuAcPz6mE/pub?output=csv";
-        const URL_DADOS_PRINCIPAIS = BASE_URL + "&gid=0";
-        const URL_SENHAS = BASE_URL + "&gid=49695199";
+
+
 
         // ============================================
         // SENHAS DOS USUÁRIOS
         // ============================================
-        const USUARIOS_SENHAS = {
-            'Nikolas':  'ToplineNK2026',
-            'Ingrid':   'ToplineNK2026',
-            'Jordan':   'NKTOP2026',
-            'Ryan':    'Ryan26',
-            'Patricia': 'NKTOP2026',
-            'Sirlene':  'NKTOP2026',
-            'Brenda':   'NoahNK2026',
-            'Dev':      '13Paradise'
-        };
-
+        const USUARIOS_PERFIS = ['Nikolas','Ingrid','Jordan','Ryan','Patricia','Sirlene','Brenda','Dev'];
         // Perfis com acesso a Logs
         const PERFIS_LOGS = ['Nikolas', 'Ingrid', 'Jordan', 'Ryan', 'Patricia', 'Sirlene', 'Brenda', 'Dev'];
         // Perfis com acesso a Monitor
@@ -3839,10 +3760,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
 
             // Mantém a sessão ao atualizar a página.
             // Se já houver usuário salvo no navegador, entra direto no sistema sem voltar para o login.
-            const savedUser = localStorage.getItem("topline_user");
-            if (savedUser && USUARIOS_SENHAS[savedUser]) {
-                login(savedUser, true);
-            }
+            restaurarSessaoSupabase();
         };
 
         // ============================================
@@ -3861,28 +3779,25 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             }
         }
 
-        function salvarSenhaLocalStorage() {
-            const salvarCheck = document.getElementById('salvar-senha-check');
-            if (salvarCheck && salvarCheck.checked) {
-                const senha = document.getElementById('login-senha-input').value;
-                localStorage.setItem('topline_senha_' + usuarioSelecionado, senha);
-            }
-        }
-
         function carregarSenhaLocalStorage(nome) {
-            const senhaArmazenada = localStorage.getItem('topline_senha_' + nome);
-            const input = document.getElementById('login-senha-input');
-            const check = document.getElementById('salvar-senha-check');
-            if (senhaArmazenada && input) {
-                input.value = senhaArmazenada;
-                if (check) check.checked = true;
-            } else {
-                if (input) input.value = '';
-                if (check) check.checked = false;
-            }
+            const input=document.getElementById('login-senha-input');
+            const email=document.getElementById('login-email-input');
+            if(input)input.value='';
+            if(email)email.value='';
+        }
+        async function toplinePerfil(){
+            const {data,error}=await supabaseClient.rpc('topline_perfil');
+            if(error||!USUARIOS_PERFIS.includes(data))throw Error('Conta sem perfil autorizado. Consulte o administrador.');
+            return data;
+        }
+        async function restaurarSessaoSupabase(){
+            try{
+                const {data,error}=await supabaseClient.auth.getSession();
+                if(error||!data?.session)return;
+                await login(await toplinePerfil(),true);
+            }catch(e){console.warn('Sessão não restaurada',e);await supabaseClient.auth.signOut({scope:'local'});}
         }
 
-        
         // ============================================
         // WATER EFFECT ON LOGIN SCREEN
         // ============================================
@@ -3965,56 +3880,20 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             setLoginLoading(false);
         }
 
-        function confirmarLogin() {
-            const input = document.getElementById('login-senha-input');
-            const senhaDigitada = input ? input.value : '';
-            const senhaCorreta = USUARIOS_SENHAS[usuarioSelecionado];
-            const agora = Date.now();
-            const bloqueadoAte = loginBloqueios[usuarioSelecionado] || 0;
-
-            if (!usuarioSelecionado) {
-                mostrarErroLogin('Selecione um usuário para continuar.');
-                return;
-            }
-            if (bloqueadoAte > agora) {
-                const segundos = Math.ceil((bloqueadoAte - agora) / 1000);
-                mostrarErroLogin(`Muitas tentativas. Aguarde ${segundos}s para tentar novamente.`);
-                return;
-            }
-            if (!senhaDigitada) {
-                mostrarErroLogin('Digite sua senha para entrar.');
-                if (input) input.focus();
-                return;
-            }
-
-            limparErroLogin();
-            setLoginLoading(true);
-
-            setTimeout(() => {
-                if (senhaDigitada === senhaCorreta) {
-                    loginTentativas[usuarioSelecionado] = 0;
-                    loginBloqueios[usuarioSelecionado] = 0;
-                    limparErroLogin();
-                    salvarSenhaLocalStorage();
-                    login(usuarioSelecionado);
-                    setLoginLoading(false);
-                } else {
-                    loginTentativas[usuarioSelecionado] = (loginTentativas[usuarioSelecionado] || 0) + 1;
-                    const restantes = LOGIN_MAX_TENTATIVAS - loginTentativas[usuarioSelecionado];
-                    if (loginTentativas[usuarioSelecionado] >= LOGIN_MAX_TENTATIVAS) {
-                        loginBloqueios[usuarioSelecionado] = Date.now() + LOGIN_BLOQUEIO_MS;
-                        loginTentativas[usuarioSelecionado] = 0;
-                        mostrarErroLogin('Muitas tentativas incorretas. Acesso bloqueado por 1 minuto.');
-                    } else {
-                        mostrarErroLogin(restantes > 1 ? `Senha incorreta. Restam ${restantes} tentativas.` : 'Senha incorreta. Resta 1 tentativa.');
-                    }
-                    setLoginLoading(false);
-                    if (input) {
-                        input.value = '';
-                        input.focus();
-                    }
-                }
-            }, 420);
+        async function confirmarLogin() {
+            if(toplineLoginAtivo)return;
+            const email=document.getElementById('login-email-input')?.value.trim();
+            const senha=document.getElementById('login-senha-input')?.value;
+            if(!usuarioSelecionado||!email||!senha)return mostrarErroLogin('Preencha o e-mail e a senha cadastrados.');
+            limparErroLogin();setLoginLoading(true);toplineLoginAtivo=true;
+            try{
+                const {error}=await supabaseClient.auth.signInWithPassword({email,password:senha});
+                if(error)throw Error('E-mail ou senha inválidos, ou conta não confirmada.');
+                const perfil=await toplinePerfil();
+                if(perfil!==usuarioSelecionado){await supabaseClient.auth.signOut({scope:'local'});throw Error('A conta não corresponde ao perfil selecionado.');}
+                await login(perfil,false);
+            }catch(e){if(!toplinePronto)await supabaseClient.auth.signOut({scope:'local'});mostrarErroLogin(e.message||'Não foi possível acessar.');}
+            finally{setLoginLoading(false);toplineLoginAtivo=false;const input=document.getElementById('login-senha-input');if(input)input.value='';}
         }
 
         function chaveSessaoLogin(usuario) {
@@ -4046,12 +3925,23 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             }
         }
 
-        function login(userName, isAuto = false) {
-            const usuarioEntrada = userName || usuarioSelecionado || currentUser || 'Sistema';
-            const usuarioLogin = Object.keys(USUARIOS_SENHAS).find(u => String(u).trim().toLowerCase() === String(usuarioEntrada).trim().toLowerCase()) || String(usuarioEntrada).trim();
+        async function login(userName, isAuto = false) {
+            const usuarioLogin=await toplinePerfil();
+            if(usuarioLogin!==userName)throw Error('Perfil não autorizado');
+            const {data:mig,error}=await supabaseClient.from('topline_migracao').select('pronto').eq('id',1).maybeSingle();
+            if(error||!mig?.pronto){
+                await supabaseClient.auth.signOut({scope:'local'});
+                throw Error('A migração ainda não foi conferida e liberada no Supabase.');
+            }
+            toplinePronto=true;
+            for(const k of Object.keys(localStorage))if(k.startsWith('topline_senha_'))localStorage.removeItem(k);
+
             localStorage.setItem("topline_user", usuarioLogin);
             currentUser = usuarioLogin;
             window.currentUser = currentUser;
+            document.getElementById('btn-backup-supabase')?.classList.toggle('hidden',!['Nikolas','Dev'].includes(currentUser));
+            await toplineRecuperarDadosLocais();
+            await toplineCarregarPreferencias();
             document.getElementById('current-user-name').innerText = currentUser;
             carregarPostitUsuario();
             document.getElementById('login-screen').style.display = 'none';
@@ -4090,8 +3980,10 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 registrarLogAcesso(isAuto ? 'login_automatico' : 'login', currentUser);
             }
 
-            fetchGoogleSheets(true);
-            setInterval(() => fetchGoogleSheets(false), 60000);
+            await carregarBaseSupabase(true);
+            toplineCarregarResponsaveis();
+            window.toplineCarregarCnpjs?.();
+            setInterval(() => carregarBaseSupabase(false), 60000);
             setInterval(() => carregarDistribuicaoGlobal(), 30000);
             setInterval(() => carregarAvisos(), 60000);
             setInterval(() => verificarAlertasAgendaGeral(), 15 * 60 * 1000);
@@ -4108,12 +4000,16 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             try { sessionStorage.removeItem(chaveSessaoLogin(usuarioSaindo)); } catch(e) {}
             pararTimerInatividadeLogin();
             minimizarPostit();
+            if(postitSaveTimer){clearTimeout(postitSaveTimer);await salvarPostitUsuario();}
+            toplinePronto=false;
+            await supabaseClient.auth.signOut({scope:'local'});
             currentUser = ""; window.currentUser = ""; localStorage.removeItem("topline_user");
             usuarioSelecionado = "";
             document.getElementById('main-app').style.display = 'none';
             document.getElementById('login-screen').style.display = 'flex';
             document.getElementById('login-step-1').classList.remove('hidden');
             document.getElementById('login-step-2').classList.add('hidden');
+            location.reload();
         }
         
         function atualizarBotoesSorteio() {
@@ -4467,7 +4363,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
 
                 // Busca os mesmos registros exibidos na aba Histórico e filtra no navegador.
                 // Assim o botão Ver Histórico mostra também observações salvas por PGDAS/Enviado
-                // e por Informações/Parcelamentos, sem criar novos registros e sem afetar Sheets.
+                // e por Informações/Parcelamentos, sem criar novos registros e sem afetar a base principal.
                 const { data, error } = await supabaseClient
                     .from('historico_observacoes')
                     .select('*')
@@ -4533,7 +4429,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             statusDistribuicaoAtual = statusAlvo || statusDistribuicaoAtual || 'atual';
             statusAlvo = statusDistribuicaoAtual;
             if (!rodadaDistribuicaoAtual) rodadaDistribuicaoAtual = new Date().toISOString();
-            const compactarTarefa = (t) => t && t.tipo === 'pontual' ? `P:${t.id}|${t.documento}` : `${t.rowIndex}|${t.documento}`;
+            const compactarTarefa = (t) => t && t.tipo === 'pontual' ? `P:${t.id}|${t.documento}` : `R:${rawData[t.rowIndex]?.__toplineId || ''}|${t.documento}`;
             const dadosCompactos = {
                 J: (distribuicaoAtual.Jordan || []).map(compactarTarefa),
                 S: (distribuicaoAtual.Sirlene || []).map(compactarTarefa),
@@ -4542,8 +4438,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 __status: statusAlvo
             };
             try {
-                await supabaseClient.from('distribuicao_tarefas').delete().eq('status', statusAlvo);
-                const { error } = await supabaseClient.from('distribuicao_tarefas').insert([{ status: statusAlvo, usuario: currentUser, dados: dadosCompactos, data: new Date().toISOString() }]);
+                const { error } = await supabaseClient.rpc('topline_salvar_distribuicao',{p_status:statusAlvo,p_dados:dadosCompactos});
                 if (error) throw error;
                 return { success: true };
             } catch (error) { console.error('Erro ao salvar:', error); throw error; }
@@ -4573,7 +4468,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                                     }
                                     continue;
                                 }
-                                const idx = parseInt(rowIndex);
+                                const idx = String(rowIndex).startsWith('R:') ? rawData.findIndex(r=>r.__toplineId===rowIndex.slice(2)) : rawData.findIndex(r=>r.__toplineLegacy!==null && Number(r.__toplineLegacy)===parseInt(rowIndex));
                                 const linha = rawData[idx];
                                 if (linha) {
                                     // SÓ ADICIONA SE AINDA ESTIVER PENDENTE NO RAWDATA
@@ -4629,7 +4524,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         // Mantém clientes presentes em CLIENTES INATIVOS fora do Painel,
         // mesmo durante cache/sincronização da aba VENCIMENTOS.
         // ============================================
-        const TOPLINE_INATIVOS_CACHE_KEY = 'topline_clientes_inativos_keys_v1';
+        
 
         function normalizarChaveClienteInativo(v) {
             return String(v || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -4641,77 +4536,139 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const nome = normalizarChaveClienteInativo(row?.CLIENTE || row?.NOME || row?.EMPRESA || '');
             return nome ? 'NOME:' + nome : '';
         }
-        function lerCacheInativosPainel() {
-            try { return new Set(JSON.parse(localStorage.getItem(TOPLINE_INATIVOS_CACHE_KEY) || '[]')); }
-            catch(e) { return new Set(); }
-        }
-        function salvarCacheInativosPainel(set) {
-            try { localStorage.setItem(TOPLINE_INATIVOS_CACHE_KEY, JSON.stringify(Array.from(set || []))); } catch(e) {}
-        }
-        window.toplineAdicionarCacheInativo = function(cliente, cnpj) {
-            const set = lerCacheInativosPainel();
-            const key = chaveClienteInativo({CLIENTE:cliente,CNPJ:cnpj});
-            if (key) set.add(key);
-            salvarCacheInativosPainel(set);
-        };
-        window.toplineRemoverCacheInativo = function(cliente, cnpj) {
-            const set = lerCacheInativosPainel();
-            const key = chaveClienteInativo({CLIENTE:cliente,CNPJ:cnpj});
-            if (key) set.delete(key);
-            salvarCacheInativosPainel(set);
-        };
-        async function obterChavesInativosPainel() {
-            const cache = lerCacheInativosPainel();
-            try {
-                const url = 'https://docs.google.com/spreadsheets/d/1kXAYnbHPdJ6UoILliMP-eOduxxpRhIsRvcu4cNYVOxA/gviz/tq?tqx=out:csv&gid=1683540104&_v=' + Date.now();
-                const res = await fetch(url, {cache:'no-store'});
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                const csv = await res.text();
-                const rows = await new Promise((resolve, reject) => {
-                    Papa.parse(csv, {header:true, skipEmptyLines:true, complete:r=>resolve(r.data||[]), error:reject});
-                });
-                const fresh = new Set();
-                (rows || []).map(processRow).forEach(r => { const k = chaveClienteInativo(r); if (k) fresh.add(k); });
-                salvarCacheInativosPainel(fresh);
-                return fresh;
-            } catch(e) {
-                console.warn('Não foi possível atualizar o filtro de inativos; usando cache local.', e);
-                return cache;
+        // TopLine: Supabase é a única fonte operacional.
+        const toplineFolhas = Object.create(null);
+        let toplineRefresh = null;
+        let toplineSalvamentos = 0;
+        let toplinePronto = false;
+        let toplineLoginAtivo = false;
+        function toplineNorm(v){return String(v??'').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+        async function toplineAll(table, order='id', filter){
+            const rows=[];
+            // Paginado, inclusive quando o limite da API for menor que 1.000.
+            for(let start=0;;){
+                let q=supabaseClient.from(table).select('*',{count:'exact'}).order(order,{ascending:true});
+                if(filter)q=filter(q);
+                const {data,error,count}=await q.range(start,start+499);
+                if(error)throw error;
+                if(!Array.isArray(data))throw Error('Resposta inválida de '+table);
+                rows.push(...data);
+                if(count===null || count===undefined)throw Error('Contagem indisponível de '+table);
+                if(rows.length>=count){if(rows.length!==count)throw Error('A base mudou durante a consulta. Tente novamente.');return rows;}
+                if(!data.length)throw Error('Leitura incompleta de '+table);
+                start+=data.length;
             }
         }
-        function clienteEstaInativoNoPainel(row, set) {
-            const key = chaveClienteInativo(row);
-            return !!key && set && set.has(key);
+        async function toplineConsultarFolhas(){
+            const {data,error}=await supabaseClient.from('topline_folhas').select('nome,colunas');
+            if(error)throw error;
+            for(const f of data||[])toplineFolhas[f.nome]=f.colunas;
+            for(const n of ['VENCIMENTOS','SENHAS','CLIENTES INATIVOS'])if(!Array.isArray(toplineFolhas[n]))throw Error('Aba não migrada: '+n);
         }
-
-        async function fetchGoogleSheets(isFirstLoad, forceSenhas = false) {
-            try {
-                const inativosPainel = lerCacheInativosPainel();
-                obterChavesInativosPainel().then(fresh => { if (fresh.size !== inativosPainel.size) fetchGoogleSheets(false); }).catch(console.warn);
-                const resDados = await fetch(URL_DADOS_PRINCIPAIS + "&cache=" + new Date().getTime());
-                const csvDados = await resDados.text();
-                if (!isFirstLoad && csvDados === lastKnownDataHash) return;
-                Papa.parse(csvDados, {
-                    header: true, dynamicTyping: true, skipEmptyLines: true,
-                    complete: (results) => {
-                        const newData = results.data.map(processRow).filter(row => !clienteEstaInativoNoPainel(row, inativosPainel));
-                        if (!isFirstLoad && rawData.length > 0) detectChanges(rawData, newData);
-                        rawData = newData;
-                        lastKnownDataHash = csvDados;
-                        if (rawData.length > 0) headers = Object.keys(rawData[0]).filter(h => !h.endsWith('_DONE') && !h.endsWith('_OBS'));
-                        renderTable(); if (!pontuaisData.length) carregarPontuais(); renderizarTarefas(); atualizarDashboardDesempenho(); atualizarResumoParcelamentos();
-                        if (!document.getElementById('view-comm').classList.contains('hidden')) renderCommTable();
-                        if (!document.getElementById('view-empresasparcelamentos').classList.contains('hidden')) renderEmpresasParcelamentos();
+        function toplineChaveHeader(h){const k=String(h||'').trim().toUpperCase();return k==='CRCE_1'?'CERTIF.DIGITAL':k;}
+        function toplineRow(db,senha=false){
+            const obj={};
+            for(const key of toplineFolhas[db.folha]||Object.keys(db.dados)){
+                const name=senha?String(key).trim().toUpperCase():toplineChaveHeader(key);
+                obj[name]=db.dados[key]??'';
+            }
+            // Mesmo formato de datas do painel antigo, sem conversão de CNPJ/senhas.
+            const out=senha?obj:processRow(obj);
+            Object.defineProperties(out,{__toplineId:{value:String(db.id),enumerable:false},__toplineLegacy:{value:db.indice_legado,enumerable:false},__toplineFolha:{value:db.folha,enumerable:false}});
+            return out;
+        }
+        async function toplineLerFolha(nome,senha=false){
+            if(!toplineFolhas[nome])await toplineConsultarFolhas();
+            const rows=await toplineAll('topline_linhas','id',q=>q.eq('folha',nome));
+            return rows.sort((a,b)=>Number(a.ordem)-Number(b.ordem)||Number(a.id)-Number(b.id)).map(r=>toplineRow(r,senha));
+        }
+        async function obterChavesInativosPainel(){
+            return new Set((await toplineLerFolha('CLIENTES INATIVOS',true)).map(chaveClienteInativo).filter(Boolean));
+        }
+        function clienteEstaInativoNoPainel(row,set){const key=chaveClienteInativo(row);return !!key && set.has(key);}
+        async function carregarBaseSupabase(isFirstLoad,forceSenhas=false){
+            if(!toplinePronto || !currentUser)return false;
+            // Não muda índices do painel enquanto uma edição está aberta/em andamento.
+            if(!isFirstLoad&&(toplineSalvamentos||!document.getElementById('editModal')?.classList.contains('hidden')||document.getElementById('tableBody')?.querySelector('input:focus')))return false;
+            if(toplineRefresh)return toplineRefresh;
+            toplineRefresh=(async()=>{
+                try{
+                    const {data:snapshot,error}=await supabaseClient.rpc('topline_base_atual');
+                    if(error)throw error;
+                    if(!Array.isArray(snapshot?.folhas)||!Array.isArray(snapshot?.linhas))throw Error('Base incompleta.');
+                    for(const f of snapshot.folhas)toplineFolhas[f.nome]=f.colunas;
+                    for(const n of ['VENCIMENTOS','SENHAS','CLIENTES INATIVOS'])if(!Array.isArray(toplineFolhas[n]))throw Error('Aba não migrada: '+n);
+                    const ativos=snapshot.linhas.filter(r=>r.folha==='VENCIMENTOS').map(r=>toplineRow(r));
+                    const inativos=new Set(snapshot.linhas.filter(r=>r.folha==='CLIENTES INATIVOS').map(r=>chaveClienteInativo(toplineRow(r,true))).filter(Boolean));
+                    const senhas=snapshot.linhas.filter(r=>r.folha==='SENHAS').map(r=>toplineRow(r,true));
+                    if(toplineSalvamentos || (!isFirstLoad&&!document.getElementById('editModal')?.classList.contains('hidden')))return false;
+                    const novos=ativos.filter(row=>!clienteEstaInativoNoPainel(row,inativos));
+                    const assinatura=JSON.stringify([ativos.map(r=>[r.__toplineId,r]),[...inativos],toplineFolhas]);
+                    const sigSenhas=JSON.stringify(senhas.map(r=>[r.__toplineId,r]));
+                    if(isFirstLoad||assinatura!==lastKnownDataHash){
+                        rawData=novos;
+                        lastKnownDataHash=assinatura;
+                        headers=[...new Set(toplineFolhas.VENCIMENTOS.map(toplineChaveHeader))].filter(h=>!h.endsWith('_DONE')&&!h.endsWith('_OBS'));
+                        if(!isFirstLoad)await carregarDistribuicaoGlobal();
+                        renderTable();renderizarTarefas();atualizarDashboardDesempenho();atualizarResumoParcelamentos();
+                        if(!document.getElementById('view-comm').classList.contains('hidden'))renderCommTable();
+                        if(!document.getElementById('view-empresasparcelamentos').classList.contains('hidden'))renderEmpresasParcelamentos();
                     }
-                });
-                if (isFirstLoad || forceSenhas) {
-                    const resSenhas = await fetch(URL_SENHAS + '&cache=' + new Date().getTime());
-                    const csvSenhas = await resSenhas.text();
-                    Papa.parse(csvSenhas, { header: true, skipEmptyLines: true, complete: (r) => { passwordData = (r.data || []).map(processSenhaRow); renderSenhas(); } });
-                }
-            } catch (e) { console.error("Erro na sincronização.", e); }
+                    if(isFirstLoad||forceSenhas||window.__toplineHashSenhas!==sigSenhas){passwordData=senhas;window.__toplineHashSenhas=sigSenhas;renderSenhas();}
+                    if(isFirstLoad){await carregarPontuais();await carregarDistribuicaoGlobal();}
+                    if(typeof setSaveStatus==='function')setSaveStatus('saved','Sincronizado no Supabase');
+                    return true;
+                }catch(e){
+                    console.error('Falha na leitura do Supabase',e);
+                    if(typeof setSaveStatus==='function')setSaveStatus('error','Falha de conexão');
+                    if(isFirstLoad)showNotification('Não foi possível carregar a base do Supabase. Verifique conexão, migração e permissões. Nenhum dado foi apagado.',true);
+                    return false;
+                }finally{toplineRefresh=null;}
+            })();
+            return toplineRefresh;
         }
-
+        function toplineColunaOriginal(folha,col){
+            const cols=toplineFolhas[folha]||[];
+            const alvo=toplineNorm(col);
+            const direta=cols.find(x=>toplineNorm(folha==='VENCIMENTOS'?toplineChaveHeader(x):x)===alvo);
+            if(direta)return direta;
+            const simpl=v=>toplineNorm(v).replace(/[^A-Z0-9]/g,'');
+            const grupos=[['PARCELAMENTOS','PARCELAMENTO','PARCEL','INFOPARCELAMENTOS','INFORMACOESPARCELAMENTOS'],['PGDAS','PGDASSTATUS','STATUSPGDAS'],['DTENVIOPARC','DATAENVIOPARC','DATAENVIOPARCELAMENTO','DTENVIOPARCELAMENTO'],['DTENVIOPGDAS','DATAENVIOPGDAS','DATAENVIO']];
+            const grupo=grupos.find(g=>g.includes(simpl(col)));
+            return cols.find(x=>simpl(x)===simpl(col)||grupo?.includes(simpl(x)))||null;
+        }
+        async function toplineEditar(folha,cliente,coluna,valor,tipo='',cnpj=''){
+            const rows=folha==='SENHAS'?passwordData:rawData;
+            const alvo=toplineNorm(cliente);
+            let candidatos=rows.filter(r=>toplineNorm(r.CLIENTE||r.NOME||r.EMPRESA)===alvo);
+            if(cnpj){const c=String(cnpj).replace(/\D/g,'');const exatos=candidatos.filter(r=>String(r.CNPJ||'').replace(/\D/g,'')===c);if(exatos.length)candidatos=exatos;}
+            if(folha==='VENCIMENTOS'&&candidatos.length>1&&currentEditTarget?.r!==undefined&&candidatos.includes(rawData[currentEditTarget.r]))candidatos=[rawData[currentEditTarget.r]];
+            if(candidatos.length!==1||!candidatos[0].__toplineId)throw Error('Cliente não identificado de forma única no banco. Confira o cadastro.');
+            const col=toplineColunaOriginal(folha,coluna);
+            if(!col){
+                if(/^DT[. _]*ENVIO[. _]*(PARC|PGDAS)$/i.test(coluna))return {success:true,skipped:true}; // já persistidos no histórico / PGDAS
+                throw Error('Coluna não encontrada no banco: '+coluna);
+            }
+            let v=valor??'';
+            if(folha==='VENCIMENTOS'&&/^\d{4}-\d{2}-\d{2}$/.test(String(v))){const [a,m,d]=String(v).split('-');v=d+'/'+m+'/'+a;}
+            toplineSalvamentos++;
+            try{
+                const {error}=await supabaseClient.rpc('topline_editar_celula',{p_id:candidatos[0].__toplineId,p_folha:folha,p_coluna:col,p_valor:v});
+                if(error)throw error;
+                lastKnownDataHash=null;
+                return {success:true};
+            }finally{toplineSalvamentos--;}
+        }
+        async function toplineMover(row,destino,observacao){
+            if(!row?.__toplineId)throw Error('Linha sem identificador no Supabase. Atualize a tela.');
+            toplineSalvamentos++;
+            try{
+                const {data,error}=await supabaseClient.rpc('topline_mover_cliente',{p_id:row.__toplineId,p_destino:destino,p_cliente:String(row.CLIENTE||row.NOME||row.EMPRESA||''),p_cnpj:String(row.CNPJ||row['CPF/CNPJ']||''),p_observacao:String(observacao||'')});
+                if(error)throw error;
+                if(!data?.success)throw Error('Movimentação não confirmada');
+                lastKnownDataHash=null;
+            }finally{toplineSalvamentos--;}
+        }
 
         function processSenhaRow(row) {
             const nr = {};
@@ -4723,50 +4680,31 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function processRow(row) {
-            const nr = {};
-            Object.keys(row).forEach(k => {
-                let key = k.trim().toUpperCase();
-                if (key === 'CRCE_1' || key === 'CERTIF.DIGITAL') key = 'CERTIF.DIGITAL';
-                let val = row[k];
-                if (typeof val === 'string' && val.includes('/')) {
-                    const p = val.split('/');
-                    if (p.length === 3) val = new Date(p[2], p[1]-1, p[0]);
-                }
-                nr[key] = val;
-            });
+            const nr={};
+            for(const k of Object.keys(row)){
+                const key=toplineChaveHeader(k);
+                let v=row[k];
+                // Interpreta apenas datas completas válidas; não toca em CNPJ, CPF, contatos e texto.
+                const m=typeof v==='string'?v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/):null;
+                const iso=typeof v==='string'?v.match(/^(\d{4})-(\d{2})-(\d{2})$/):null;
+                if(m||iso){const [a,mes,d]=m?[+m[3],+m[2],+m[1]]:[+iso[1],+iso[2],+iso[3]];const dt=new Date(a,mes-1,d,12);if(dt.getFullYear()===a&&dt.getMonth()===mes-1&&dt.getDate()===d)v=dt;}
+                nr[key]=v;
+            }
             return nr;
         }
 
         function detectChanges(oldData, newData) {
             // Apenas log silencioso - não mostrar popup a cada sincronização
             // Os popups de conclusão são mostrados apenas via showNotificationOnce
-            console.log('Dados sincronizados do Google Sheets');
+            console.log('Dados sincronizados do Supabase');
         }
 
         // ============================================
         // EDIÇÃO DE CÉLULAS
         // ============================================
-        function enviarParaGoogleSheets(cliente, coluna, tipo, valor) {
-            return new Promise((resolve, reject) => {
-                const callbackName = 'jsonp_callback_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-                const params = new URLSearchParams({ action: 'editCell', cliente, coluna, tipo, valor, callback: callbackName });
-                params.set('_v', Date.now().toString());
-                params.set('_v', Date.now().toString());
-                const url = `${URL_SCRIPT_GOOGLE}?${params.toString()}`;
-                window[callbackName] = function(response) {
-                    delete window[callbackName];
-                    if (script && script.parentNode) document.body.removeChild(script);
-                    clearTimeout(timeout);
-                    if (response && response.success) resolve(response); else reject(new Error(response?.error || 'Erro desconhecido'));
-                };
-                const timeout = setTimeout(() => { delete window[callbackName]; if (script && document.body.contains(script)) document.body.removeChild(script); reject(new Error('Timeout')); }, 30000);
-                const script = document.createElement('script');
-                script.src = url;
-                script.onerror = () => { delete window[callbackName]; clearTimeout(timeout); if (document.body.contains(script)) document.body.removeChild(script); reject(new Error('Erro de rede')); };
-                document.body.appendChild(script);
-            });
+        function salvarCelulaSupabase(cliente,coluna,tipo,valor){
+            return toplineEditar('VENCIMENTOS',cliente,coluna,valor,tipo);
         }
-
 
         function getCnpjByClienteModal(cliente) {
             try {
@@ -4874,6 +4812,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const cliente = rawData[r].CLIENTE;
             const valorAnterior = rawData[r][c] instanceof Date ? rawData[r][c].toLocaleDateString('pt-BR') : (rawData[r][c] || 'vazio');
 
+            try{await salvarCelulaSupabase(cliente,c,tipo,valorParaSalvar);}
+            catch(e){showNotification('Não foi possível salvar no Supabase. Nenhuma tarefa foi concluída.',true);return;}
             if (valorParaSalvar !== null) {
                 if (selectedOption === 'data') rawData[r][c] = new Date(valorParaSalvar + "T12:00:00");
                 else rawData[r][c] = valorParaSalvar;
@@ -4922,7 +4862,6 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             try {
                 // Executar operações em paralelo para maior rapidez
                 await Promise.all([
-                    enviarParaGoogleSheets(cliente, c, tipo, valorParaSalvar),
                     registrarLog(`Alteração: ${selectedOption}`, cliente, c, `Alterado de "${valorAnterior}" para "${valorParaSalvar}"${observacao ? ' | Obs: ' + observacao : ''}`, valorAnterior, valorParaSalvar),
                     salvarObservacao(cliente, c, observacao || `Alterado para ${valorParaSalvar}`, selectedOption),
                     registrarTarefaMonitorGeral(r, c, valorAnterior, valorParaSalvar, observacao, colaboradorSorteioAntes),
@@ -4939,7 +4878,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 renderizarTarefas();
                 atualizarDashboardDesempenho();
                 // Reduzir o tempo de espera para a sincronização final
-                setTimeout(() => { fetchGoogleSheets(false); }, 500);
+                setTimeout(() => { carregarBaseSupabase(false); }, 500);
             } catch (error) {
                 loadingOverlay.style.display = 'none';
                 showNotification('Erro: ' + error.message, true);
@@ -5142,7 +5081,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         function formatarValorDivida(valor) {
             if (valor instanceof Date) return valor.toLocaleDateString('pt-BR');
 
-            // Garante compatibilidade caso alguma leitura venha como objeto do Sheets/XLSX.
+            // Garante compatibilidade caso alguma leitura venha como objeto da base/XLSX.
             if (valor && typeof valor === 'object') {
                 if ('f' in valor && valor.f !== undefined && valor.f !== null) return formatarValorDivida(valor.f);
                 if ('v' in valor && valor.v !== undefined && valor.v !== null) return formatarValorDivida(valor.v);
@@ -5710,13 +5649,13 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 showSaveStatus('saving', 'Salvando CCM...');
 
                 try {
-                    await enviarSenhaParaGoogleSheets(cliente, 'CCM', novoValor);
+                    await salvarSenhaSupabase(cliente, 'CCM', novoValor, cnpj);
                     const linha = encontrarLinhaSenhaPorClienteCnpj(cliente, cnpj);
                     if (linha) setSenhaCampoLocal(linha, 'CCM', novoValor);
                     renderSenhas();
                     showSaveStatus('saved', 'CCM salvo');
-                    showNotification('CCM atualizado no sistema e na planilha SENHAS!', false, cliente);
-                    setTimeout(() => fetchGoogleSheets(false, true), 1000);
+                    showNotification('CCM atualizado no Supabase!', false, cliente);
+                    setTimeout(() => carregarBaseSupabase(false, true), 1000);
                 } catch (err) {
                     finalizado = false;
                     input.disabled = false;
@@ -5758,7 +5697,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                             Copiar senha
                         </button>
                     </div>
-                    <p class="text-[10px] text-slate-400">Ao salvar, a ${isNovaSenha ? 'nova senha será inserida' : 'alteração será enviada'} na aba SENHAS do Google Sheets.</p>
+                    <p class="text-[10px] text-slate-400">Ao salvar, a ${isNovaSenha ? 'nova senha será inserida' : 'alteração será enviada'} no banco Supabase.</p>
                 </div>
             `;
             saveBtn.classList.remove('hidden');
@@ -5773,46 +5712,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             navigator.clipboard.writeText(valor).then(() => showNotification('Senha copiada para a área de transferência!'));
         }
 
-        function enviarSenhaParaGoogleSheets(cliente, campo, valor) {
-            return new Promise((resolve, reject) => {
-                const callbackName = 'jsonp_callback_senha_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-                const params = new URLSearchParams({
-                    action: 'editSenha',
-                    sheet: SHEET_SENHAS_NOME,
-                    aba: SHEET_SENHAS_NOME,
-                    cliente,
-                    coluna: campo,
-                    campo,
-                    tipo: 'senha',
-                    valor,
-                    callback: callbackName
-                });
-                const url = `${URL_SCRIPT_GOOGLE}?${params.toString()}`;
-                let script;
-                const timeout = setTimeout(() => {
-                    delete window[callbackName];
-                    if (script && document.body.contains(script)) document.body.removeChild(script);
-                    reject(new Error('Timeout ao atualizar a aba SENHAS'));
-                }, 30000);
-
-                window[callbackName] = function(response) {
-                    delete window[callbackName];
-                    clearTimeout(timeout);
-                    if (script && script.parentNode) document.body.removeChild(script);
-                    if (response && (response.success || response.ok)) resolve(response);
-                    else reject(new Error(response?.error || response?.message || 'Erro ao atualizar a aba SENHAS'));
-                };
-
-                script = document.createElement('script');
-                script.src = url;
-                script.onerror = () => {
-                    delete window[callbackName];
-                    clearTimeout(timeout);
-                    if (script && document.body.contains(script)) document.body.removeChild(script);
-                    reject(new Error('Erro de rede ao atualizar a aba SENHAS'));
-                };
-                document.body.appendChild(script);
-            });
+        function salvarSenhaSupabase(cliente,campo,valor,cnpj=''){
+            return toplineEditar('SENHAS',cliente,campo,valor,'senha',cnpj);
         }
 
         async function salvarSenha(cliente, campo) {
@@ -5822,7 +5723,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             const eraNovaSenha = String(getSenhaCampo(rowAntes, campo) || '').trim().length === 0;
 
             try {
-                await enviarSenhaParaGoogleSheets(cliente, campo, novoValor);
+                await salvarSenhaSupabase(cliente, campo, novoValor);
 
                 const row = encontrarLinhaSenha(cliente);
                 if (row) setSenhaCampoLocal(row, campo, novoValor);
@@ -5831,8 +5732,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 showNotification(eraNovaSenha ? 'Nova senha inserida com sucesso na aba SENHAS!' : 'Senha atualizada com sucesso na aba SENHAS!', false, cliente);
                 closeModal();
 
-                // Recarrega somente a base de senhas depois que o Apps Script confirmou a gravação.
-                setTimeout(() => fetchGoogleSheets(false, true), 1000);
+                // Recarrega somente a base de senhas depois que o Supabase confirmou a gravação.
+                setTimeout(() => carregarBaseSupabase(false, true), 1000);
                 return true;
             } catch (err) {
                 showNotification('Erro ao salvar senha: ' + err.message, true);
@@ -6218,14 +6119,14 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             document.getElementById('modalTitle').innerHTML = montarTituloModalComCnpj(cliente, 'Informações de Parcelamento');
             document.getElementById('modalContent').innerHTML = `
                 <div class="mb-2">
-                    <label class="block text-[9px] font-black text-slate-400 uppercase mb-1 tracking-wider">Valor atual no Sheets</label>
+                    <label class="block text-[9px] font-black text-slate-400 uppercase mb-1 tracking-wider">Valor atual no banco</label>
                     <div class="bg-slate-50 p-2 rounded-lg border border-slate-200 text-[10px] font-mono text-slate-600 break-all mb-2">${valorExibicao}</div>
                     <input type="hidden" id="parcelamentoStatusSelect" value="${statusAtualParcelamento || 'ATIVO'}">
-                    <div class="grid grid-cols-2 gap-2 mb-2" role="group" aria-label="Alterar status do parcelamento no Sheets">
+                    <div class="grid grid-cols-2 gap-2 mb-2" role="group" aria-label="Alterar status do parcelamento no banco">
                         <button type="button" id="parcelamentoStatusBtnAtivo" onclick="setParcelamentoStatusModal('ATIVO')" class="parcelamento-status-edit-btn ${statusAtualParcelamento === 'ATIVO' ? 'active ativo' : ''}">ATIVO</button>
                         <button type="button" id="parcelamentoStatusBtnInativo" onclick="setParcelamentoStatusModal('INATIVO')" class="parcelamento-status-edit-btn ${statusAtualParcelamento === 'INATIVO' ? 'active inativo' : ''}">INATIVO</button>
                     </div>
-                    <div class="text-[8px] text-slate-400 font-bold mb-2">Escolha ATIVO ou INATIVO e clique em Salvar para refletir na planilha.</div>
+                    <div class="text-[8px] text-slate-400 font-bold mb-2">Escolha ATIVO ou INATIVO e clique em Salvar para atualizar o banco.</div>
                 </div>
                 ${ultimaObs ? `<div class="mb-2 bg-amber-50 border border-amber-100 rounded-lg p-2"><div class="text-[8px] font-black text-amber-700 uppercase mb-1">Última observação</div><div class="text-[10px] text-slate-700">${escapeHtml(ultimaObs.observacao || '')}</div></div>` : ''}
                 <div>
@@ -6312,7 +6213,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 if (overlay) overlay.style.display = 'flex';
                 try {
                     // Persist first: a failed request must not silently display a saved reset.
-                    // O Apps Script não possui colunas de envio para zerar.
+                    // O Supabase não possui colunas de envio para zerar.
                     // Persistimos PGDAS na tabela mensal e Parcelamento no histórico existente.
                     // Não chamar editCell com nomes de colunas que não existem.
                     await salvarPGDASMensal(row, 'nao_enviado', observacao, '');
@@ -6371,7 +6272,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 try {
                     await Promise.all([
                         salvarPGDASMensal(row, valorParaSalvar, observacao, dataEnvio),
-                        enviarParaGoogleSheets(cliente, 'DT.ENVIO.PGDAS', 'pgdas', dataEnvio),
+                        salvarCelulaSupabase(cliente, 'DT.ENVIO.PGDAS', 'pgdas', dataEnvio),
                         registrarLog('PGDAS mensal', cliente, 'PGDAS', `Competência ${getCompetenciaPGDAS()}: alterado de "${valorAnterior}" para "${valorNovo}" | Data envio: ${formatarDataEnvioPGDAS(dataEnvio)}${observacao ? ' | Obs: ' + observacao : ''}`, valorAnterior, valorNovo),
                         salvarObservacao(cliente, 'PGDAS', observacao || `PGDAS da competência ${getCompetenciaPGDAS()} marcado como ${valorNovo} em ${formatarDataEnvioPGDAS(dataEnvio)}`, valorNovo)
                     ]);
@@ -6415,13 +6316,13 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
             loadingOverlay.style.display = 'flex';
             try {
                 const tarefasSalvar = [
-                    enviarParaGoogleSheets(cliente, c, 'parcelamento', valorParaSalvar),
+                    salvarCelulaSupabase(cliente, c, 'parcelamento', valorParaSalvar),
                     registrarLog('Informações de parcelamento', cliente, c, `Alterado de "${valorAnterior}" para "${valorParaSalvar}"${observacao ? ' | Obs: ' + observacao : ''}`, valorAnterior, valorParaSalvar),
                     salvarObservacao(cliente, c, observacao || (quantidade ? `Status ${statusPrefix} e quantidade de parcelamento definida para ${quantidade}` : `Status do parcelamento definido como ${statusPrefix}`), valorParaSalvar)
                 ];
                 if (parcelamentoFoiEnviado) {
                     tarefasSalvar.push(
-                        enviarParaGoogleSheets(cliente, 'DT.ENVIO.PARC', 'parcelamento', dataEnvioParcelamento),
+                        salvarCelulaSupabase(cliente, 'DT.ENVIO.PARC', 'parcelamento', dataEnvioParcelamento),
                         registrarLog('Parcelamento enviado', cliente, c, `Status do parcelamento alterado de "${statusParcelamentoAnterior}" para "${statusParcelamentoNovo}" | Data envio parcelamento: ${formatarDataEnvioPGDAS(dataEnvioParcelamento)}${observacao ? ' | Obs: ' + observacao : ''}`, statusParcelamentoAnterior, statusParcelamentoNovo),
                         salvarObservacao(cliente, c, observacao || `Parcelamento marcado como enviado em ${formatarDataEnvioPGDAS(dataEnvioParcelamento)}`, 'Enviado')
                     );
@@ -6431,11 +6332,12 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 await carregarHistoricoParcelamentosSilencioso();
                 loadingOverlay.style.display = 'none';
                 showNotificationOnce(`✅ ${cliente} - parcelamento atualizado!`, false, `${cliente}-parcelamento`);
-                setTimeout(() => { fetchGoogleSheets(false); }, 500);
+                setTimeout(() => { carregarBaseSupabase(false); }, 500);
             } catch (error) {
                 loadingOverlay.style.display = 'none';
-                showNotification('Erro: ' + error.message, true);
-                setTimeout(() => { fetchGoogleSheets(false); }, 500);
+                lastKnownDataHash=null;
+                showNotification('Erro ao salvar: ' + error.message, true);
+                setTimeout(() => { carregarBaseSupabase(false); }, 500);
             }
         }
 
@@ -6654,7 +6556,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         }
 
         function salvarPontuaisLocal() {
-            try { localStorage.setItem(pontualStorageKey(), JSON.stringify(pontuaisData || [])); } catch(e) {}
+            // Os dados antigos ficam intactos para recuperação; novas gravações existem apenas no banco.
         }
 
         function carregarPontuaisLocal() {
@@ -6681,14 +6583,13 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 try { return (JSON.parse(localStorage.getItem(pontualStorageKey()) || '[]') || []).map(normalizarPontual); } catch(e) { return []; }
             })();
             try {
-                const { data, error } = await supabaseClient.from('pontuais').select('*').order('created_at', { ascending: false });
-                if (error) throw error;
+                const data=await toplineAll('pontuais','id');
                 // Mantém também registros locais ainda não sincronizados, evitando sumir da aba Pontuais após salvar/recarregar.
-                pontuaisData = mesclarPontuaisPorId((data || []), locaisAntes.filter(function(x) { return String(x.id || '').includes('_'); }));
+                pontuaisData = mesclarPontuaisPorId(data || []);
                 salvarPontuaisLocal();
             } catch(e) {
-                console.warn('Tabela pontuais indisponivel. Usando armazenamento local.', e);
-                pontuaisData = locaisAntes;
+                console.warn('Falha ao carregar Pontuais do banco.',e);
+                showNotification('Não foi possível consultar os Pontuais no Supabase.',true);
                 if (tbody && !pontuaisData.length) tbody.innerHTML = '<tr><td colspan="10" class="text-center py-10 text-amber-500 font-bold">Crie/ajuste a tabela pontuais no Supabase para salvar para todos os usuários.</td></tr>';
             }
             renderPontuais();
@@ -6731,9 +6632,9 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 salvarPontuaisLocal();
                 item.id = salvo.id;
             } catch(e) {
-                console.warn('Não foi possível salvar no Supabase. Salvando localmente.', e);
-                pontuaisData.unshift(item);
-                salvarPontuaisLocal();
+                console.error('Pontual não gravado no Supabase',e);
+                showNotification('Pontual não cadastrado. Verifique a conexão e tente novamente; o formulário foi preservado.',true);
+                return;
             }
             await salvarObservacao(item.nome, item.documento, `Pontual cadastrado | CNPJ: ${item.cnpj || '-'} | Data cadastro: ${formatDateBR(item.data_cadastro)} | Vencimento: ${formatDateBR(item.vencimento)}`, 'aguardando');
             await registrarHistoricoPontualEspecifico(item, 'CADASTRO', `CNPJ: ${item.cnpj || '-'} | Data cadastro: ${formatDateBR(item.data_cadastro)} | Vencimento: ${formatDateBR(item.vencimento)}`, 'aguardando', item.vencimento);
@@ -6902,8 +6803,11 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
                 }
                 salvarPontuaisLocal();
             } catch(e) {
-                console.warn('Atualização pontual salva localmente, mas não sincronizada no Supabase.', e);
-                showNotification('A ação foi mantida nesta tela, mas não sincronizou no banco. Verifique a tabela pontuais/permissões.', true);
+                pontuaisData[idx]=anterior;
+                salvarPontuaisLocal();
+                renderPontuais();
+                showNotification('A atualização não foi salva no Supabase. Tente novamente.',true);
+                throw e;
             }
             return { anterior, atualizado: pontuaisData[idx], sincronizado };
         }
@@ -7025,198 +6929,8 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
         let alugueisFiltroRapido = 'todos';
         let alugueisUltimoCarregamento = 0;
         let alugueisCarregandoPromise = null;
-        const alugueisCoresSheets = {};
+        
         const DARF_ALUGUEIS_CACHE_MS = 10 * 60 * 1000;
-        const DARF_ALUGUEIS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw-Q53JAAZw3ulqCvlZB2A1eaqGfCVHcNMhLCvza_7O1UliHlWG-0ba2IgcJtbnDzM/exec';
-        const DARF_ALUGUEIS_NOME_ARQUIVO = 'DARF ALUGUEL';
-
-        function alugueisJsonp(params) {
-            return new Promise((resolve, reject) => {
-                const callback = '__darfAlugueis_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-                const script = document.createElement('script');
-                const timeout = setTimeout(() => finalizar(new Error('Tempo esgotado ao acessar DARF ALUGUEL.')), 30000);
-                function finalizar(erro, dados) {
-                    clearTimeout(timeout);
-                    try { delete window[callback]; } catch(e) { window[callback] = undefined; }
-                    if (script.parentNode) script.parentNode.removeChild(script);
-                    erro ? reject(erro) : resolve(dados);
-                }
-                window[callback] = dados => finalizar(null, dados);
-                script.onerror = () => finalizar(new Error('Falha de comunicação com DARF ALUGUEL.'));
-                const query = new URLSearchParams({ ...(params || {}), callback, _t: Date.now().toString() });
-                script.src = DARF_ALUGUEIS_SCRIPT_URL + '?' + query.toString();
-                document.head.appendChild(script);
-            });
-        }
-
-        function alugueisLinhasRespostaSheet(resposta) {
-            // Formato recomendado pelo Apps Script DARF ALUGUEL: matriz completa da aba.
-            if (Array.isArray(resposta?.matrix)) return resposta.matrix;
-            if (Array.isArray(resposta?.matriz)) return resposta.matriz;
-            if (Array.isArray(resposta?.values)) return resposta.values;
-
-            // Compatibilidade com a versão anterior do Apps Script.
-            const headers = Array.isArray(resposta?.headers) ? resposta.headers : [];
-            const rows = Array.isArray(resposta?.rows) ? resposta.rows : (Array.isArray(resposta?.data) ? resposta.data : []);
-            return [headers].concat(rows.map(row => headers.map((header, index) => {
-                const nome = String(header || '').trim();
-                const chave = nome || ('COLUNA_' + (index + 1));
-                return row && Object.prototype.hasOwnProperty.call(row, chave) ? row[chave] : '';
-            })));
-        }
-
-        async function alugueisCarregarDoSheets(forcarAviso, forcarAtualizacao) {
-            const agora = Date.now();
-            if (!forcarAtualizacao && alugueisCarregadoBanco && alugueisData.length && (agora - alugueisUltimoCarregamento) < DARF_ALUGUEIS_CACHE_MS) {
-                alugueisRender();
-                return alugueisData;
-            }
-            if (alugueisCarregandoPromise && !forcarAtualizacao) return alugueisCarregandoPromise;
-
-            alugueisCarregandoPromise = (async function() {
-                const tbody = document.getElementById('alugueisBody');
-                if (tbody && !alugueisData.length) tbody.innerHTML = '<tr><td colspan="15" class="text-center py-8 text-slate-400 font-bold">Carregando DARF ALUGUEL do Google Sheets...</td></tr>';
-                if (typeof setSaveStatus === 'function') setSaveStatus('saving','Carregando DARF ALUGUEL...');
-                const abasResp = await alugueisJsonp({ action:'listarAbas' });
-                if (!abasResp || abasResp.success === false) throw new Error(abasResp?.error || 'Não foi possível listar as abas.');
-                const abasBrutas = abasResp.abas || abasResp.resultado?.abas || abasResp.resultado || [];
-                const abas = (Array.isArray(abasBrutas) ? abasBrutas : []).map(a => typeof a === 'string' ? a : (a.nome || a.name || a.aba)).filter(Boolean).filter(n => String(n).toUpperCase().trim() !== 'UNIDADES');
-                if (!abas.length) throw new Error('O Apps Script não retornou nenhuma aba da planilha DARF ALUGUEL.');
-
-                Object.keys(alugueisCoresSheets).forEach(k => delete alugueisCoresSheets[k]);
-                const respostas = await Promise.all(abas.map(async aba => {
-                    try {
-                        const resposta = await alugueisJsonp({ action:'lerAba', aba });
-                        return { aba, resposta };
-                    } catch (erro) {
-                        console.warn('Aba ignorada:', aba, erro);
-                        return null;
-                    }
-                }));
-
-                const workbook = { SheetNames: [], Sheets: {} };
-                respostas.filter(Boolean).forEach(({aba, resposta}) => {
-                    if (!resposta || resposta.success === false) return;
-                    const linhas = alugueisLinhasRespostaSheet(resposta);
-                    if (!Array.isArray(linhas) || !linhas.length) return;
-                    alugueisCoresSheets[aba] = resposta.backgrounds || resposta.cores || [];
-                    workbook.SheetNames.push(aba);
-                    workbook.Sheets[aba] = XLSX.utils.aoa_to_sheet(linhas);
-                });
-                if (!workbook.SheetNames.length) throw new Error('Nenhuma aba pôde ser lida no DARF ALUGUEL.');
-
-                const registros = alugueisExtrairDaWorkbook(workbook, DARF_ALUGUEIS_NOME_ARQUIVO);
-
-                // Mescla status, pagamento e observações já salvos no Supabase.
-                try {
-                    const { data: banco, error } = await supabaseClient.from('alugueis_darf').select('unique_key,status,pagamento,observacoes,atualizado_por,atualizado_em');
-                    if (error) throw error;
-                    const mapa = new Map((banco || []).map(item => [String(item.unique_key || ''), item]));
-                    registros.forEach(r => {
-                        const salvo = mapa.get(String(r.unique_key || alugueisUniqueKey(r)));
-                        if (!salvo) return;
-                        r.status = alugueisNormalizarStatus(salvo.status);
-                        r.pagamento = salvo.pagamento || r.pagamento;
-                        r.observacoes = salvo.observacoes || r.observacoes;
-                        r.atualizado_por = salvo.atualizado_por || r.atualizado_por;
-                        r.atualizado_em = salvo.atualizado_em || r.atualizado_em;
-                        r._salvo_status = alugueisNormalizarStatus(salvo.status);
-                        r._salvo_observacoes = String(salvo.observacoes || '');
-                    });
-                } catch (erroBanco) {
-                    console.warn('Não foi possível mesclar acompanhamento dos aluguéis:', erroBanco);
-                }
-
-                registros.forEach(function(r) {
-                    if (r._salvo_status === undefined) r._salvo_status = alugueisNormalizarStatus(r.status);
-                    if (r._salvo_observacoes === undefined) r._salvo_observacoes = String(r.observacoes || '');
-                });
-                alugueisData = registros;
-                alugueisFonte = 'google_sheets';
-                alugueisCarregadoBanco = true;
-                alugueisUltimoCarregamento = Date.now();
-                alugueisPreencherFiltros();
-                alugueisRender();
-                if (typeof setSaveStatus === 'function') setSaveStatus('saved','DARF ALUGUEL atualizado');
-                if (forcarAviso) showNotification(`DARF ALUGUEL atualizado: ${registros.length} registros.`);
-                return registros;
-            })();
-
-            try { return await alugueisCarregandoPromise; }
-            finally { alugueisCarregandoPromise = null; }
-        }
-
-        function alugueisSQLTabela() {
-            return `-- Tabela principal dos DARFs de aluguel
-create table if not exists public.alugueis_darf (
-  id bigserial primary key,
-  unique_key text unique not null,
-  ano int not null,
-  competencia date not null,
-  mes int not null,
-  mes_label text,
-  cliente text,
-  apelido text,
-  associacao text,
-  cnpj text,
-  cpf_beneficiario text,
-  nome_beneficiario text,
-  valor_bruto numeric(14,2) default 0,
-  valor_tributavel numeric(14,2) default 0,
-  valor_irrf numeric(14,2) default 0,
-  valor_deducao numeric(14,2) default 0,
-  valor_liquido numeric(14,2) generated always as (coalesce(valor_bruto,0) - coalesce(valor_irrf,0)) stored,
-  vencimento date,
-  pagamento date,
-  status text default 'pendente' check (status in ('pendente','pago','atrasado','dispensado')),
-  observacoes text,
-  origem_planilha text,
-  origem_arquivo text,
-  raw_json jsonb,
-  atualizado_por text,
-  atualizado_em timestamptz default now(),
-  created_at timestamptz default now()
-);
-
-create index if not exists alugueis_darf_cliente_idx on public.alugueis_darf (cliente);
-create index if not exists alugueis_darf_competencia_idx on public.alugueis_darf (competencia);
-create index if not exists alugueis_darf_cnpj_idx on public.alugueis_darf (cnpj);
-create index if not exists alugueis_darf_status_idx on public.alugueis_darf (status);
-
-create or replace function public.set_alugueis_darf_atualizado_em()
-returns trigger as $$
-begin
-  new.atualizado_em = now();
-  if new.cliente is null or trim(new.cliente) = '' then
-    new.cliente = coalesce(nullif(trim(new.associacao), ''), nullif(trim(new.apelido), ''), nullif(trim(new.nome_beneficiario), ''), 'Sem cliente informado');
-  end if;
-  return new;
-end;
-$$ language plpgsql;
-
-drop trigger if exists trg_alugueis_darf_atualizado_em on public.alugueis_darf;
-create trigger trg_alugueis_darf_atualizado_em
-before insert or update on public.alugueis_darf
-for each row execute function public.set_alugueis_darf_atualizado_em();
-
--- Opcional, caso use RLS. Ajuste conforme a política do seu sistema.
-alter table public.alugueis_darf enable row level security;
-drop policy if exists "alugueis_darf_select" on public.alugueis_darf;
-drop policy if exists "alugueis_darf_insert" on public.alugueis_darf;
-drop policy if exists "alugueis_darf_update" on public.alugueis_darf;
-create policy "alugueis_darf_select" on public.alugueis_darf for select using (true);
-create policy "alugueis_darf_insert" on public.alugueis_darf for insert with check (true);
-create policy "alugueis_darf_update" on public.alugueis_darf for update using (true) with check (true);`;
-        }
-
-        function alugueisMostrarSQL(forcar) {
-            const wrap = document.getElementById('alugueisSqlBoxWrap');
-            const box = document.getElementById('alugueisSqlBox');
-            if (!wrap || !box) return;
-            if (forcar === false) { wrap.classList.add('hidden'); return; }
-            box.textContent = alugueisSQLTabela();
-            wrap.classList.toggle('hidden');
-        }
 
         function alugueisNumero(v) {
             if (v === null || v === undefined || v === '') return 0;
@@ -7383,121 +7097,28 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
             }
         }
 
-        function alugueisRegistroBase(raw) {
-            const cliente = String(raw.associacao || raw.apelido || raw.nome_beneficiario || 'Sem cliente informado').trim();
-            return {
-                unique_key: '', ano: raw.ano, competencia: raw.competencia, mes: raw.mes, mes_label: raw.mes_label,
-                cliente, apelido: raw.apelido || '', associacao: raw.associacao || '', cnpj: raw.cnpj || '', cpf_beneficiario: raw.cpf_beneficiario || '', nome_beneficiario: raw.nome_beneficiario || '',
-                valor_bruto: 0, valor_tributavel: 0, valor_irrf: 0, valor_deducao: 0,
-                vencimento: alugueisVencimentoISO(raw.ano, raw.mes), pagamento: null,
-                status: raw.status || 'pendente', observacoes: raw.observacoes || '', origem_planilha: raw.origem_planilha || '', origem_arquivo: raw.origem_arquivo || '', raw_json: raw.raw_json || null,
-                atualizado_por: window.currentUser || 'Sistema', atualizado_em: new Date().toISOString()
-            };
-        }
-
-        function alugueisExtrairDaWorkbook(workbook, nomeArquivo) {
-            const registros = [];
-            (workbook.SheetNames || []).forEach(sheetName => {
-                if (String(sheetName).toUpperCase().trim() === 'UNIDADES') return;
-                const ws = workbook.Sheets[sheetName];
-                const linhas = XLSX.utils.sheet_to_json(ws, { header:1, defval:null, raw:true });
-                for (let r = 0; r < linhas.length - 1; r++) {
-                    const ano = Number(linhas[r] && linhas[r][0]);
-                    const header = linhas[r + 1] || [];
-                    const h0 = String(header[0] || '').toUpperCase();
-                    if (!ano || !h0.includes('APELIDO')) continue;
-                    const meta = linhas[r + 2] || [];
-                    if (!meta[0] && !meta[1] && !meta[2] && !meta[3] && !meta[4]) continue;
-                    const base = {
-                        ano,
-                        apelido: meta[0] || '', associacao: meta[1] || '', cnpj: meta[2] || '', cpf_beneficiario: meta[3] || '', nome_beneficiario: meta[4] || '', origem_planilha: sheetName, origem_arquivo: nomeArquivo || ''
-                    };
-                    const metricas = {};
-                    let fim = r + 2;
-                    for (let rr = r + 2; rr < Math.min(linhas.length, r + 9); rr++) {
-                        const linha = linhas[rr] || [];
-                        if (rr > r + 2 && linha[0]) break;
-                        const nome = String(linha[5] || '').toUpperCase().trim();
-                        if (!nome) continue;
-                        let campo = null;
-                        if (nome.includes('BRUTO')) campo = 'valor_bruto';
-                        else if (nome.includes('TRIBUT')) campo = 'valor_tributavel';
-                        else if (nome.includes('IRRF')) campo = 'valor_irrf';
-                        else if (nome.includes('DEDU')) campo = 'valor_deducao';
-                        if (campo) metricas[campo] = linha;
-                        fim = rr;
-                    }
-                    for (let c = 6; c <= 17; c++) {
-                        const comp = alugueisCompetenciaISO(header[c], ano, c);
-                        const raw = alugueisRegistroBase({ ...base, ano: comp.ano, competencia: comp.iso, mes: comp.mes, mes_label: comp.label });
-                        raw.valor_bruto = alugueisNumero(metricas.valor_bruto && metricas.valor_bruto[c]);
-                        raw.valor_tributavel = alugueisNumero(metricas.valor_tributavel && metricas.valor_tributavel[c]);
-                        raw.valor_irrf = alugueisNumero(metricas.valor_irrf && metricas.valor_irrf[c]);
-                        raw.valor_deducao = alugueisNumero(metricas.valor_deducao && metricas.valor_deducao[c]);
-                        raw.raw_json = {
-                            sheet: sheetName, ano: comp.ano, mes: comp.mes, col: c,
-                            coluna_numero: c + 1,
-                            linha_inicio: r + 3,
-                            linha_fim: fim + 1,
-                            linha_competencia: r + 2,
-                            linhas: {
-                                valor_bruto: metricas.valor_bruto ? linhas.indexOf(metricas.valor_bruto) + 1 : null,
-                                valor_tributavel: metricas.valor_tributavel ? linhas.indexOf(metricas.valor_tributavel) + 1 : null,
-                                valor_irrf: metricas.valor_irrf ? linhas.indexOf(metricas.valor_irrf) + 1 : null,
-                                valor_deducao: metricas.valor_deducao ? linhas.indexOf(metricas.valor_deducao) + 1 : null
-                            }
-                        };
-                        const temAlgum = [raw.valor_bruto, raw.valor_tributavel, raw.valor_irrf, raw.valor_deducao].some(v => Number(v) !== 0) || (metricas.valor_bruto && metricas.valor_bruto[c] !== null && metricas.valor_bruto[c] !== undefined);
-                        if (!temAlgum) continue;
-                        const coresAba = alugueisCoresSheets[sheetName] || [];
-                        const linhasMetricas = Object.values(raw.raw_json.linhas || {}).filter(Boolean);
-                        const verdePago = linhasMetricas.some(linhaPlanilha => {
-                            const cor = String((coresAba[linhaPlanilha - 1] || [])[raw.raw_json.coluna_numero - 1] || '').toLowerCase();
-                            return ['#00b050','#dcfce7','#c6efce','#d9ead3','#b7e1cd'].includes(cor);
-                        });
-                        if (verdePago) raw.status = 'pago';
-                        raw.unique_key = alugueisUniqueKey(raw);
-                        registros.push(raw);
-                    }
-                    r = fim;
-                }
-            });
-            return registros;
-        }
-
-        async function alugueisImportarPlanilha(event) {
-            const file = event && event.target && event.target.files ? event.target.files[0] : null;
-            if (!file) return;
-            try {
-                if (typeof setSaveStatus === 'function') setSaveStatus('saving','Importando e salvando aluguéis...');
-                const buffer = await file.arrayBuffer();
-                const workbook = XLSX.read(buffer, { type:'array', cellDates:false });
-                const registros = alugueisExtrairDaWorkbook(workbook, file.name);
-                if (!registros.length) { showNotification('Nenhum registro de aluguel foi encontrado na planilha.', true); return; }
-                alugueisData = registros;
-                alugueisFonte = 'planilha';
-                alugueisPreencherFiltros();
-                alugueisRender();
-                await alugueisSalvarCargaBanco(true);
-                if (event.target) event.target.value = '';
-            } catch (e) {
-                console.error('Erro ao importar aluguéis:', e);
-                if (typeof setSaveStatus === 'function') setSaveStatus('error','Erro na importação');
-                showNotification('Erro ao importar/salvar a planilha de aluguéis. Confira se a tabela existe no Supabase.', true);
-            }
-        }
-
-        async function alugueisCarregarBanco(forcarAviso, forcarAtualizacao) {
-            try {
-                return await alugueisCarregarDoSheets(!!forcarAviso, !!forcarAtualizacao);
-            } catch (e) {
-                console.error('Erro ao carregar DARF ALUGUEL do Sheets:', e);
-                if (typeof setSaveStatus === 'function') setSaveStatus('error','Erro no DARF ALUGUEL');
-                const tbody = document.getElementById('alugueisBody');
-                if (tbody) tbody.innerHTML = '<tr><td colspan="15" class="text-center py-8 text-red-500 font-bold">Não foi possível carregar a planilha DARF ALUGUEL. Verifique a implantação do Apps Script e as permissões de acesso.</td></tr>';
-                if (forcarAviso) showNotification('Erro ao carregar DARF ALUGUEL do Google Sheets.', true);
-                return [];
-            }
+        async function alugueisCarregarBanco(forcarAviso,forcarAtualizacao){
+            if(!toplinePronto||!usuarioPodeVerAlugueis())return [];
+            if(alugueisCarregandoPromise)return alugueisCarregandoPromise;
+            alugueisCarregandoPromise=(async()=>{
+                const tbody=document.getElementById('alugueisBody');
+                if(tbody&&!alugueisData.length)tbody.innerHTML='<tr><td colspan="15" class="text-center py-8 text-slate-400 font-bold">Carregando DARFs do Supabase...</td></tr>';
+                try{
+                    const data=await toplineAll('alugueis_darf','id');
+                    alugueisData=data.map(r=>({...r,_salvo_status:alugueisNormalizarStatus(r.status),_salvo_observacoes:String(r.observacoes||'')}));
+                    alugueisFonte='banco';alugueisCarregadoBanco=true;alugueisUltimoCarregamento=Date.now();
+                    alugueisPreencherFiltros();alugueisRender();
+                    if(forcarAviso)showNotification('DARF ALUGUEL atualizado: '+data.length+' registros.');
+                    return alugueisData;
+                }catch(e){
+                    console.error('Falha ao consultar DARFs',e);
+                    if(typeof setSaveStatus==='function')setSaveStatus('error','Erro ao consultar DARFs');
+                    if(tbody&&!alugueisData.length)tbody.innerHTML='<tr><td colspan="15" class="text-center py-8 text-red-500 font-bold">Não foi possível consultar os DARFs. Verifique a conexão e permissões.</td></tr>';
+                    if(forcarAviso)showNotification('Não foi possível consultar o Supabase.',true);
+                    return alugueisData;
+                }finally{alugueisCarregandoPromise=null;}
+            })();
+            return alugueisCarregandoPromise;
         }
 
         function alugueisPayloadBanco(r) {
@@ -7506,6 +7127,7 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
             // Campos calculados ou auxiliares existem apenas na memória do navegador
             // e nunca devem ser enviados como colunas ao Supabase.
             delete payload.valor_liquido;
+            delete payload.id; delete payload.created_at;
             Object.keys(payload).forEach(function(chave) {
                 if (String(chave).startsWith('_')) delete payload[chave];
             });
@@ -7516,35 +7138,6 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
             return payload;
         }
 
-        async function alugueisSalvarCargaBanco(silencioso) {
-            if (!alugueisData.length) { showNotification('Importe a planilha antes de salvar no banco.', true); return; }
-            try {
-                if (typeof setSaveStatus === 'function') setSaveStatus('saving','Salvando aluguéis no banco...');
-                const lote = alugueisData.map(r => alugueisPayloadBanco({
-                    ...r,
-                    cliente: alugueisNomeCliente(r),
-                    status: alugueisNormalizarStatus(r.status),
-                    unique_key: r.unique_key || alugueisUniqueKey(r),
-                    atualizado_por: window.currentUser || 'Sistema',
-                    atualizado_em: new Date().toISOString()
-                }));
-                for (let i = 0; i < lote.length; i += 400) {
-                    const pedaco = lote.slice(i, i + 400);
-                    const { error } = await supabaseClient.from('alugueis_darf').upsert(pedaco, { onConflict:'unique_key' });
-                    if (error) throw error;
-                }
-                alugueisFonte = 'banco';
-                alugueisCarregadoBanco = true;
-                if (typeof setSaveStatus === 'function') setSaveStatus('saved','Aluguéis salvos');
-                showNotification(`✅ ${lote.length} registros de aluguéis foram salvos no banco. Nas próximas vezes a aba carregará direto do Supabase.`);
-                await alugueisCarregarBanco(false);
-            } catch (e) {
-                console.error('Erro ao salvar aluguéis:', e);
-                if (typeof setSaveStatus === 'function') setSaveStatus('error','Erro ao salvar aluguéis');
-                if (!silencioso) showNotification('Erro ao salvar aluguéis. Confirme se a tabela alugueis_darf existe no Supabase.', true);
-                throw e;
-            }
-        }
 
         function alugueisPreencherFiltros() {
             const anos = [...new Set((alugueisData || []).map(r => r.ano).filter(Boolean))].sort((a,b)=>b-a);
@@ -7665,10 +7258,10 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
                 r.atualizado_em = new Date().toISOString();
 
                 // O banco é a fonte do acompanhamento. Ele é salvo primeiro para que
-                // qualquer status válido e a observação não se percam caso o Sheets falhe.
+                // qualquer status válido e a observação sejam preservados no Supabase.
                 const { error: erroBanco } = await supabaseClient
                     .from('alugueis_darf')
-                    .upsert([alugueisPayloadBanco(r)], { onConflict:'unique_key' });
+                    .update(alugueisPayloadBanco(r)).eq('unique_key',r.unique_key).select('unique_key').single();
                 if (erroBanco) throw new Error('O banco recusou o salvamento: ' + erroBanco.message);
 
                 const detalhesLog = [];
@@ -7695,61 +7288,13 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
                     );
                 }
 
-                let erroSheet = null;
-                if (aba) {
-                    try {
-                        const alteracoes = [];
-                        const camposPlanilha = ['valor_bruto','valor_tributavel','valor_irrf','valor_deducao'];
-                        for (const campo of camposPlanilha) {
-                            const linha = meta.linhas && meta.linhas[campo];
-                            if (!linha || !meta.coluna_numero) continue;
-                            alteracoes.push(alugueisJsonp({
-                                action:'editCell',
-                                aba,
-                                linha:String(linha),
-                                colunaNumero:String(meta.coluna_numero),
-                                valor:String(r[campo] ?? ''),
-                                tipo:'numero'
-                            }));
-                        }
-
-                        // Colore apenas a célula que contém a competência (mês/ano):
-                        // verde para pago, vermelho para vencido e sem cor para os demais.
-                        if (meta.linha_competencia && meta.coluna_numero) {
-                            alteracoes.push(alugueisJsonp({
-                                action:'formatarCelulaCompetencia',
-                                aba,
-                                linha:String(meta.linha_competencia),
-                                colunaNumero:String(meta.coluna_numero),
-                                status:statusAtual
-                            }));
-                        }
-
-                        if (alteracoes.length) {
-                            const respostas = await Promise.all(alteracoes);
-                            const falha = respostas.find(x => !x || x.success === false);
-                            if (falha) throw new Error(falha?.error || 'O Apps Script recusou uma alteração.');
-                        }
-                    } catch (sheetError) {
-                        erroSheet = sheetError;
-                        console.warn('Banco salvo, porém o Google Sheets não foi atualizado:', sheetError);
-                    }
-                } else {
-                    erroSheet = new Error('Aba de origem não identificada.');
-                }
-
-                r._salvo_status = statusAtual;
-                r._salvo_observacoes = observacaoAtual;
-                alugueisUltimoCarregamento = Date.now();
+                r._salvo_status=statusAtual;
+                r._salvo_observacoes=observacaoAtual;
+                alugueisUltimoCarregamento=Date.now();
                 alugueisRender();
+                if(typeof setSaveStatus==='function')setSaveStatus('saved','DARF ALUGUEL salvo');
+                showNotification('Status, observação e valores salvos no Supabase.');
 
-                if (erroSheet) {
-                    if (typeof setSaveStatus === 'function') setSaveStatus('saved','Salvo no banco');
-                    showNotification('Status e observação salvos no banco e no log. A planilha não foi atualizada: ' + (erroSheet.message || erroSheet), true);
-                } else {
-                    if (typeof setSaveStatus === 'function') setSaveStatus('saved','DARF ALUGUEL salvo');
-                    showNotification('Status, observação e log salvos. A célula da competência foi atualizada no Google Sheets.');
-                }
             } catch (e) {
                 console.error('Erro ao salvar no DARF ALUGUEL:', e);
                 if (typeof setSaveStatus === 'function') setSaveStatus('error','Erro no DARF ALUGUEL');
@@ -7818,7 +7363,7 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
                 carregarLogs();
             }
             if (tab === 'historico') carregarHistorico();
-            if (tab === 'alugueis') { if (!alugueisCarregadoBanco || !alugueisData.length) alugueisCarregarBanco(false, false); else alugueisRender(); }
+            if (tab === 'alugueis') { alugueisCarregarBanco(false, true); }
             if (tab === 'empresasparcelamentos') { carregarPGDASMensalSilencioso(); renderEmpresasParcelamentos(); carregarHistoricoParcelamentosSilencioso(); }
             if (tab === 'financeiro') {
                 if (!PERFIS_FINANCEIRO.includes(currentUser)) { switchTab('dash'); showNotification('Acesso restrito ao Financeiro.', true); return; }
@@ -7843,10 +7388,77 @@ create policy "alugueis_darf_update" on public.alugueis_darf for update using (t
             renderTable();
         }
 
-        function exportarExcel() {
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rawData), "Base");
-            XLSX.writeFile(wb, `TopLine_Backup_${new Date().toISOString().slice(0,19)}.xlsx`);
+        // Workbook de backup: abas operacionais, DARF, tabelas completas e JSON sem truncamento.
+        async function exportarExcel(){
+            if(!['Nikolas','Dev'].includes(currentUser))return showNotification('Backup restrito a Nikolas e Dev.',true);
+            const btn=document.getElementById('btn-backup-supabase');
+            if(btn?.disabled)return;
+            if(!confirm('O arquivo contém senhas, dados pessoais e financeiros. Guarde-o em local restrito. Deseja gerar o backup completo?'))return;
+            if(btn){btn.disabled=true;btn.textContent='Gerando backup...';}
+            try{
+                if(!window.XLSX)throw Error('Biblioteca Excel indisponível.');
+                if(toplineSalvamentos)throw Error('Aguarde o término dos salvamentos.');
+                const {data:snapshotText,error}=await supabaseClient.rpc('topline_backup_completo');
+                if(error)throw error;
+                if(typeof snapshotText!=='string')throw Error('Snapshot não retornado integralmente.');
+                const snap=JSON.parse(snapshotText), t=snap?.tabelas;
+                if(!t||!t.topline_linhas||!t.topline_folhas)throw Error('Resposta incompleta do banco.');
+                const wb=XLSX.utils.book_new(), usados=new Set();
+                function nomeSeguro(nome){
+                    const base=String(nome).replace(/[\[\]:*?\/\\]/g,'_').slice(0,31)||'Dados';let n=base,i=2;
+                    while(usados.has(n.toLowerCase())){let suf='_'+i++;n=base.slice(0,31-suf.length)+suf;}
+                    usados.add(n.toLowerCase());return n;
+                }
+                const indice=[];
+                function cel(v){if(v===null||v===undefined)return '';if(typeof v==='object')v=JSON.stringify(v);if(typeof v==='string'&&v.length>32767)return v.slice(0,32700)+' [ver JSON COMPLETO]';return v;}
+                function add(nome,matriz,descricao){
+                    if(matriz.length>1048576)throw Error('Aba '+nome+' excede o limite do Excel.');
+                    if(matriz.some(r=>r.length>16384))throw Error('Aba '+nome+' excede o limite de colunas.');
+                    const ns=nomeSeguro(nome);
+                    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(matriz.map(r=>r.map(cel))),ns);
+                    indice.push([ns,descricao,Math.max(0,matriz.length-1)]);
+                }
+                const sheets=t.topline_folhas;
+                const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase().replace(/\s+/g,' ');
+                const cnpjs=new Map((t.cnpjs_empresas||[]).map(r=>[r.empresa_chave,r.cnpj]));
+                for(const name of ['VENCIMENTOS','SENHAS','CLIENTES INATIVOS']){
+                    const f=sheets.find(s=>s.nome===name);if(!f)throw Error('Aba '+name+' não encontrada no backup.');
+                    const cols=f.colunas, rows=t.topline_linhas.filter(r=>r.folha===name).sort((a,b)=>Number(a.ordem)-Number(b.ordem)||Number(a.id)-Number(b.id));
+                    const matrix=rows.map(r=>{let d={...r.dados};if(name==='VENCIMENTOS'){const c=cols.find(x=>normalize(x)==='CLIENTE'),id=cols.find(x=>normalize(x)==='CNPJ');if(id&&c&&cnpjs.has(normalize(d[c])))d[id]=cnpjs.get(normalize(d[c]));}return cols.map(c=>d[c]??'');});
+                    add(name,[cols,...matrix],'Base operacional atual');
+                }
+                // Demais guias do workbook original e layout dos aluguéis; atualiza os valores associados.
+                for(const o of (t.topline_originais||[]).sort((a,b)=>a.ordem-b.ordem)){
+                    if(o.arquivo==='PRINCIPAL'&&['VENCIMENTOS','SENHAS','CLIENTES INATIVOS'].includes(normalize(o.aba)))continue;
+                    const m=(o.matriz||[]).map(r=>[...r]);
+                    if(o.arquivo==='DARF ALUGUEL'){
+                        for(const a of t.alugueis_darf||[]){
+                            const meta=a.raw_json||{};if((meta.sheet||a.origem_planilha)!==o.aba)continue;
+                            for(const campo of ['valor_bruto','valor_tributavel','valor_irrf','valor_deducao']){
+                                const lin=Number(meta.linhas?.[campo]),col=Number(meta.coluna_numero);
+                                if(lin>0&&col>0&&m[lin-1])m[lin-1][col-1]=String(a[campo]??'');
+                            }
+                        }
+                    }
+                    add(o.aba,m,o.arquivo==='DARF ALUGUEL'?'Layout original DARF; valores do banco quando vinculados':'Guia original arquivada');
+                }
+                for(const [table,rows] of Object.entries(t)){
+                    if(!Array.isArray(rows))throw Error('Tabela incompleta: '+table);
+                    const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))];
+                    if(!keys.length){add('BD_'+table,[['SEM REGISTROS']],'Tabela '+table+' (vazia)');continue;}
+                    add('BD_'+table,[keys,...rows.map(r=>keys.map(k=>r[k]))],'Tabela Supabase: '+table);
+                }
+                // Todos os valores, inclusive JSON longos e metadados, ficam recuperáveis por concatenação.
+                // Codificação por pontos de código para não separar pares Unicode.
+                const json=snapshotText, chunks=[];let buf='';
+                for(const ch of json){if(buf.length+ch.length>30000){chunks.push(buf);buf='';}buf+=ch;}
+                if(buf)chunks.push(buf);
+                add('JSON COMPLETO',[['ORDEM','JSON (concatenar em ordem)'],...chunks.map((c,i)=>[i+1,c])],'Snapshot integral para recuperação técnica; não editar');
+                add('INDICE',[['ABA','CONTEÚDO','LINHAS'],...indice], 'Inventário');
+                XLSX.writeFile(wb,'TopLine_Backup_'+new Date().toISOString().replace(/[:.]/g,'-')+'.xlsx',{compression:true});
+                showNotification('Backup completo gerado. Guarde o arquivo em local seguro.');
+            }catch(e){console.error('Backup não gerado',e);showNotification('Backup não gerado. Verifique a conexão, as permissões e a migração. Tente novamente.',true);}
+            finally{if(btn){btn.disabled=false;btn.textContent='Backup';}}
         }
 
         let notificationTimeout = null;
@@ -9069,6 +8681,7 @@ async function excluirAgendaGeral(id) {
 }
 
 async function verificarAlertasAgendaGeral() {
+    if(!toplinePronto||!currentUser)return;
     try {
         if (!window.supabaseClient) return;
         const agora = new Date();
@@ -9916,13 +9529,13 @@ function chaveFinanceira(item) { const cnpj = String(item?.CNPJ || '').replace(/
 function podeVerLogFinanceiro() { return PERFIS_FINANCEIRO_LOG.includes(currentUser); }
 function aplicarAcessoBrendaFinanceiro() { return; }
 const _loginFinanceiroBase = typeof login === 'function' ? login : null;
-if (_loginFinanceiroBase && !_loginFinanceiroBase.__financeiroV20) { const wrappedLoginFinanceiro = function(userName, isAuto = false) { _loginFinanceiroBase(userName, isAuto); aplicarAcessoBrendaFinanceiro(); }; wrappedLoginFinanceiro.__financeiroV20 = true; login = wrappedLoginFinanceiro; }
-const _fetchGoogleSheetsFinanceiroBase = typeof fetchGoogleSheets === 'function' ? fetchGoogleSheets : null;
-if (_fetchGoogleSheetsFinanceiroBase && !_fetchGoogleSheetsFinanceiroBase.__financeiroV20) { const wrappedFetchFinanceiro = async function(isFirstLoad) { await _fetchGoogleSheetsFinanceiroBase(isFirstLoad); if (!document.getElementById('view-financeiro')?.classList.contains('hidden')) await carregarFinanceiro(); }; wrappedFetchFinanceiro.__financeiroV20 = true; fetchGoogleSheets = wrappedFetchFinanceiro; }
+if (_loginFinanceiroBase && !_loginFinanceiroBase.__financeiroV20) { const wrappedLoginFinanceiro = async function(userName, isAuto = false) { const r=await _loginFinanceiroBase(userName, isAuto); aplicarAcessoBrendaFinanceiro(); return r; }; wrappedLoginFinanceiro.__financeiroV20 = true; login = wrappedLoginFinanceiro; }
+const _carregarBaseSupabaseFinanceiroBase = typeof carregarBaseSupabase === 'function' ? carregarBaseSupabase : null;
+if (_carregarBaseSupabaseFinanceiroBase && !_carregarBaseSupabaseFinanceiroBase.__financeiroV20) { const wrappedFetchFinanceiro = async function(isFirstLoad,forceSenhas) { const r=await _carregarBaseSupabaseFinanceiroBase(isFirstLoad,forceSenhas); if (r && !document.getElementById('view-financeiro')?.classList.contains('hidden')) await carregarFinanceiro(); return r; }; wrappedFetchFinanceiro.__financeiroV20 = true; carregarBaseSupabase = wrappedFetchFinanceiro; }
 async function carregarFinanceiro() { const tbody = document.getElementById('financeiro-body'); if (!tbody) return; if (!PERFIS_FINANCEIRO.includes(currentUser)) { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-10 text-rose-400 font-bold">Acesso restrito ao financeiro.</td></tr>'; return; } const comp = competenciaFinanceiraAtual(); const label = document.getElementById('financeiro-competencia-label'); if (label) label.innerText = 'Competência ' + comp.split('-').reverse().join('/'); tbody.innerHTML = '<tr><td colspan="6" class="text-center py-10 text-slate-400">Carregando dados financeiros...</td></tr>'; const base = (rawData || []).filter(r => r && r.CLIENTE).map(r => ({ CLIENTE: String(r.CLIENTE || '').trim(), CNPJ: String(r.CNPJ || '').trim() })); const unicos = []; const seen = new Set(); base.forEach(item => { const key = chaveFinanceira(item); if (!key || seen.has(key)) return; seen.add(key); unicos.push(item); }); financeiroData = unicos.sort((a,b) => String(a.CLIENTE).localeCompare(String(b.CLIENTE), 'pt-BR')); await carregarStatusFinanceiroMensal(); renderizarFinanceiro(financeiroData); const sec = document.getElementById('financeiro-log-section'); if (podeVerLogFinanceiro()) { if (sec) sec.classList.remove('hidden'); carregarLogsFinanceiro(); } else if (sec) sec.classList.add('hidden'); }
 async function carregarStatusFinanceiroMensal() { financeiroStatusMensal = {}; try { const comp = competenciaFinanceiraAtual(); const { data, error } = await supabaseClient.from('financeiro_status_mensal').select('*').eq('competencia', comp); if (error) throw error; (data || []).forEach(row => { const key = String(row.cnpj || '').replace(/\D/g, '') || String(row.cliente || '').trim().toUpperCase(); if (key) financeiroStatusMensal[key] = row; }); } catch (e) { console.warn('Tabela financeiro_status_mensal ainda não disponível. Usando padrão Não pago.', e); } }
 function getFinanceiroRegistro(item) { const key = chaveFinanceira(item); const reg = financeiroStatusMensal[key] || {}; return { cliente: item.CLIENTE, cnpj: item.CNPJ, forma_pagamento: reg.forma_pagamento || '', vencimento: reg.vencimento || '', status: reg.status || 'nao_pago' }; }
-function renderizarFinanceiro(lista) { const tbody = document.getElementById('financeiro-body'); if (!tbody) return; const dados = lista || []; if (!dados.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-10 text-slate-400">Nenhum cliente encontrado na planilha.</td></tr>'; atualizarCardsFinanceiro([]); return; } tbody.innerHTML = dados.map((item, idx) => { const reg = getFinanceiroRegistro(item); const keyRaw = chaveFinanceira(item); const key = encodeURIComponent(keyRaw); const statusPago = reg.status === 'pago'; const statusLabel = statusPago ? 'Pago' : 'Não pago'; const statusCls = statusPago ? 'financeiro-status-pago' : 'financeiro-status-nao_pago'; return `<tr data-fin-key="${key}"><td data-label="Cliente" class="font-black text-slate-700">${escapeHtml(reg.cliente || '-')}</td><td data-label="CNPJ" class="font-mono text-[10px] text-slate-500">${escapeHtml(reg.cnpj || '-')}</td><td data-label="Forma de pagamento"><select onchange="salvarCampoFinanceiro('${key}', 'forma_pagamento', this.value)"><option value="" ${!reg.forma_pagamento ? 'selected' : ''}>Selecionar</option><option value="pix" ${reg.forma_pagamento === 'pix' ? 'selected' : ''}>Pix</option><option value="boleto" ${reg.forma_pagamento === 'boleto' ? 'selected' : ''}>Boleto</option></select></td><td data-label="Vencimento"><input type="date" value="${escapeHtml(reg.vencimento || '')}" onchange="salvarCampoFinanceiro('${key}', 'vencimento', this.value)"></td><td data-label="Status"><span class="financeiro-status-pill ${statusCls}">${statusLabel}</span></td><td data-label="Pagamento"><div class="financeiro-check-group"><label class="financeiro-check-option"><input type="radio" name="fin_status_${idx}" value="pago" ${statusPago ? 'checked' : ''} onchange="salvarCampoFinanceiro('${key}', 'status', 'pago')"> Pago</label><label class="financeiro-check-option"><input type="radio" name="fin_status_${idx}" value="nao_pago" ${!statusPago ? 'checked' : ''} onchange="salvarCampoFinanceiro('${key}', 'status', 'nao_pago')"> Não pago</label></div></td></tr>`; }).join(''); atualizarCardsFinanceiro(dados); }
+function renderizarFinanceiro(lista) { const tbody = document.getElementById('financeiro-body'); if (!tbody) return; const dados = lista || []; if (!dados.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-10 text-slate-400">Nenhum cliente encontrado no banco.</td></tr>'; atualizarCardsFinanceiro([]); return; } tbody.innerHTML = dados.map((item, idx) => { const reg = getFinanceiroRegistro(item); const keyRaw = chaveFinanceira(item); const key = encodeURIComponent(keyRaw); const statusPago = reg.status === 'pago'; const statusLabel = statusPago ? 'Pago' : 'Não pago'; const statusCls = statusPago ? 'financeiro-status-pago' : 'financeiro-status-nao_pago'; return `<tr data-fin-key="${key}"><td data-label="Cliente" class="font-black text-slate-700">${escapeHtml(reg.cliente || '-')}</td><td data-label="CNPJ" class="font-mono text-[10px] text-slate-500">${escapeHtml(reg.cnpj || '-')}</td><td data-label="Forma de pagamento"><select onchange="salvarCampoFinanceiro('${key}', 'forma_pagamento', this.value)"><option value="" ${!reg.forma_pagamento ? 'selected' : ''}>Selecionar</option><option value="pix" ${reg.forma_pagamento === 'pix' ? 'selected' : ''}>Pix</option><option value="boleto" ${reg.forma_pagamento === 'boleto' ? 'selected' : ''}>Boleto</option></select></td><td data-label="Vencimento"><input type="date" value="${escapeHtml(reg.vencimento || '')}" onchange="salvarCampoFinanceiro('${key}', 'vencimento', this.value)"></td><td data-label="Status"><span class="financeiro-status-pill ${statusCls}">${statusLabel}</span></td><td data-label="Pagamento"><div class="financeiro-check-group"><label class="financeiro-check-option"><input type="radio" name="fin_status_${idx}" value="pago" ${statusPago ? 'checked' : ''} onchange="salvarCampoFinanceiro('${key}', 'status', 'pago')"> Pago</label><label class="financeiro-check-option"><input type="radio" name="fin_status_${idx}" value="nao_pago" ${!statusPago ? 'checked' : ''} onchange="salvarCampoFinanceiro('${key}', 'status', 'nao_pago')"> Não pago</label></div></td></tr>`; }).join(''); atualizarCardsFinanceiro(dados); }
 function atualizarCardsFinanceiro(lista) { const dados = (lista || financeiroData || []).map(getFinanceiroRegistro); const pagos = dados.filter(d => d.status === 'pago').length; const naoPagos = dados.filter(d => d.status !== 'pago').length; const hoje = new Date(); hoje.setHours(0,0,0,0); const vencidos = dados.filter(d => d.status !== 'pago' && d.vencimento && new Date(d.vencimento + 'T00:00:00') < hoje).length; setTextSafe('fin-card-clientes', dados.length); setTextSafe('fin-card-pagos', pagos); setTextSafe('fin-card-nao-pagos', naoPagos); setTextSafe('fin-card-vencidos', vencidos); }
 function encontrarFinanceiroPorKey(keyEncoded) { const key = decodeURIComponent(keyEncoded || ''); return (financeiroData || []).find(item => chaveFinanceira(item) === key); }
 async function salvarCampoFinanceiro(keyEncoded, campo, valor) { const item = encontrarFinanceiroPorKey(keyEncoded); if (!item) return showNotification('Cliente financeiro não encontrado.', true); const key = chaveFinanceira(item); const anterior = getFinanceiroRegistro(item); const comp = competenciaFinanceiraAtual(); const novo = { ...anterior, [campo]: valor }; const payload = { cliente: item.CLIENTE || '', cnpj: item.CNPJ || '', competencia: comp, forma_pagamento: novo.forma_pagamento || null, vencimento: novo.vencimento || null, status: novo.status || 'nao_pago', atualizado_por: currentUser || 'Sistema', atualizado_em: new Date().toISOString() }; try { if (typeof setSaveStatus === 'function') setSaveStatus('saving', 'Salvando financeiro...'); const { data, error } = await supabaseClient.from('financeiro_status_mensal').upsert([payload], { onConflict: 'cnpj,competencia' }).select(); if (error) throw error; financeiroStatusMensal[key] = (data && data[0]) ? data[0] : payload; await registrarLogFinanceiro(item, campo, anterior[campo], valor); renderizarFinanceiro(obterListaFinanceiroFiltrada()); if (typeof setSaveStatus === 'function') setSaveStatus('saved', 'Financeiro salvo'); showNotification('Controle financeiro salvo!'); } catch (e) { console.error('Erro ao salvar financeiro:', e); if (typeof setSaveStatus === 'function') setSaveStatus('error', 'Erro no financeiro'); showNotification('Erro ao salvar financeiro. Verifique a tabela no Supabase.', true); } }
@@ -10301,9 +9914,10 @@ const renderAnterior=renderTable;
 renderTable=function(){if(carregadoCnpjs)aplicarCnpjs();renderAnterior.apply(this,arguments);filtrarLinhasRenderizadas();ativarCnpjEdicao();};
 const resetAnterior=resetAllFilters;
 resetAllFilters=function(){filtroRespPainel='';const btn=document.getElementById('btn-resp-painel');if(btn){btn.classList.remove('active');btn.textContent='RESP. ▾';}resetAnterior.apply(this,arguments);};
-const fetchAnterior=fetchGoogleSheets;
-fetchGoogleSheets=async function(){const r=await fetchAnterior.apply(this,arguments);if(carregadoCnpjs){aplicarCnpjs();renderTable();}return r;};
-window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsPainel,1700);});
+const fetchAnterior=carregarBaseSupabase;
+carregarBaseSupabase=async function(){const r=await fetchAnterior.apply(this,arguments);if(carregadoCnpjs){aplicarCnpjs();renderTable();}return r;};
+window.toplineCarregarCnpjs=carregarCnpjsPainel;
+window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeout(carregarCnpjsPainel,1700);});
 })();
 </script>
 </body>
@@ -10542,7 +10156,7 @@ window.addEventListener('load',()=>{montarFiltroResp();setTimeout(carregarCnpjsP
 
 /* =========================================================
    PATCH FINAL - DÍVIDAS E HISTÓRICO EMPRESAS/PARCELAMENTOS
-   Ajuste pontual, sem mexer em Sheets/Supabase já existentes.
+   Ajuste pontual, sem alterar as outras rotinas do Supabase.
    ========================================================= */
 function normalizarBuscaPatch(v) {
     return String(v ?? '')
@@ -13572,27 +13186,6 @@ function montarCelulaObservacaoHistorico(item) {
         return n === 'DTENVIOPARC' || n === 'DATAENVIOPARC' || n === 'DTENVIOPGDAS' || n === 'DATAENVIOPGDAS';
     }
 
-    if (typeof enviarParaGoogleSheets === 'function' && !window.__TOPLINE_ENVIAR_SHEETS_ORIGINAL_COL_HOTFIX__) {
-        window.__TOPLINE_ENVIAR_SHEETS_ORIGINAL_COL_HOTFIX__ = enviarParaGoogleSheets;
-        enviarParaGoogleSheets = function(cliente, coluna, tipo, valor){
-            const colunaResolvida = resolverColunaPlanilhaHotfix(coluna);
-
-            if (colunaOpcionalHotfix(coluna) && !colunaExisteHotfix(coluna)) {
-                console.warn('[TopLineHotfix] Coluna opcional ausente na planilha; salvamento principal continuará:', coluna);
-                return Promise.resolve({ success: true, skipped: true, coluna: coluna, motivo: 'coluna_opcional_ausente' });
-            }
-
-            return window.__TOPLINE_ENVIAR_SHEETS_ORIGINAL_COL_HOTFIX__(cliente, colunaResolvida, tipo, valor)
-                .catch(function(error){
-                    const msg = String(error && error.message ? error.message : error || '');
-                    if (colunaOpcionalHotfix(coluna) && /coluna|column/i.test(msg) && /encontr|not found/i.test(msg)) {
-                        console.warn('[TopLineHotfix] Coluna opcional não encontrada pelo Apps Script; salvamento principal mantido:', coluna, msg);
-                        return { success: true, skipped: true, coluna: coluna, motivo: msg };
-                    }
-                    throw error;
-                });
-        };
-    }
 
     // Garante que o modal de Empresas/Parcelamentos sempre guarde o índice real da linha,
     // mesmo após filtrar por ATIVOS/INATIVOS e ordenar a tabela.
@@ -13615,7 +13208,7 @@ function montarCelulaObservacaoHistorico(item) {
    TOPLINE UPDATE 2026-08-20
    - Mantem todas as alteracoes anteriores.
    - Emendas: formulario enxuto + fase editavel.
-   - Clientes Inativos: leitura da aba CLIENTES INATIVOS do Google Sheets.
+   - Clientes Inativos: leitura da aba CLIENTES INATIVOS do Supabase.
    ====================================================== */
 (function(){
   if (window.__TOPLINE_UPDATE_20260820__) return;
@@ -13688,7 +13281,7 @@ function montarCelulaObservacaoHistorico(item) {
   function htmlInativos(){
     return `<div class="white-card pontuais-page-card p-6 mb-6">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
-        <div><h2 class="text-lg font-black text-slate-800 uppercase tracking-wider">Clientes Inativos</h2><p class="text-[10px] text-slate-400 mt-1">Dados carregados diretamente da aba CLIENTES INATIVOS da planilha Google.</p></div>
+        <div><h2 class="text-lg font-black text-slate-800 uppercase tracking-wider">Clientes Inativos</h2><p class="text-[10px] text-slate-400 mt-1">Dados carregados diretamente do banco Supabase.</p></div>
         <div class="flex items-center gap-2"><span id="inativos-fonte" class="text-[9px] font-black uppercase text-slate-400"></span><button onclick="carregarCadastroExtra('inativos')" class="btn-mini text-emerald-700 border-emerald-200 bg-emerald-50">Atualizar</button></div>
       </div>
       <div class="topline-toolbar mb-4"><input type="text" id="inativos-search" oninput="renderCadastroExtra('inativos')" placeholder="Pesquisar nos clientes inativos..." class="flex-1 min-w-[240px]"></div>
@@ -13709,107 +13302,21 @@ function montarCelulaObservacaoHistorico(item) {
     return out;
   }
 
-  function jsonpGoogleSheetInativos(){
-    return new Promise((resolve,reject)=>{
-      if(typeof URL_SCRIPT_GOOGLE==='undefined' || !URL_SCRIPT_GOOGLE) return reject(new Error('Apps Script não configurado'));
-      const callback='topline_inativos_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
-      const params=new URLSearchParams({action:'getSheetData',sheet:'CLIENTES INATIVOS',aba:'CLIENTES INATIVOS',callback});
-      let script;
-      const timer=setTimeout(()=>{ cleanup(); reject(new Error('Timeout ao consultar CLIENTES INATIVOS via Apps Script')); },8000);
-      function cleanup(){ clearTimeout(timer); try{delete window[callback];}catch(e){} if(script&&script.parentNode)script.parentNode.removeChild(script); }
-      window[callback]=resp=>{
-        cleanup();
-        const arr=Array.isArray(resp)?resp:(Array.isArray(resp?.data)?resp.data:(Array.isArray(resp?.rows)?resp.rows:null));
-        if(arr) resolve(arr.map(normalizarLinhaSheet)); else reject(new Error(resp?.error||'Resposta sem linhas'));
-      };
-      script=document.createElement('script'); script.src=`${URL_SCRIPT_GOOGLE}?${params.toString()}&_v=${Date.now()}`;
-      script.onerror=()=>{ cleanup(); reject(new Error('Falha de rede no Apps Script')); };
-      document.body.appendChild(script);
-    });
-  }
-
-  async function descobrirGidInativos(){
-    if(typeof BASE_URL==='undefined' || !BASE_URL) throw new Error('Planilha principal não configurada');
-    const pubhtml=String(BASE_URL).replace(/\/pub\?.*$/,'/pubhtml');
-    const res=await fetch(pubhtml+(pubhtml.includes('?')?'&':'?')+'_v='+Date.now(),{cache:'no-store'});
-    if(!res.ok) throw new Error('Não foi possível abrir a publicação da planilha');
-    const html=await res.text();
-    const doc=new DOMParser().parseFromString(html,'text/html');
-    for(const a of doc.querySelectorAll('a[href*="gid="]')){
-      const nome=norm(a.textContent);
-      if(nome==='CLIENTES INATIVOS' || nome.includes('CLIENTES INATIV')){ const m=(a.getAttribute('href')||'').match(/[?&]gid=(\d+)/); if(m)return m[1]; }
-    }
-    const compact=html.replace(/\s+/g,' ');
-    let m=compact.match(/gid=(\d+)[^>]{0,500}>[^<]{0,160}CLIENTES\s+INATIV/iu);
-    if(!m) m=compact.match(/CLIENTES\s+INATIV[^<]{0,160}<[^>]{0,500}gid=(\d+)/iu);
-    if(m) return m[1];
-    throw new Error('A aba CLIENTES INATIVOS não foi encontrada entre as abas publicadas');
-  }
-
-  function parseCsvInativos(csv){
-    return new Promise((resolve,reject)=>{
-      Papa.parse(csv,{header:true,skipEmptyLines:true,complete:r=>{
-        if(r.errors?.length && !(r.data||[]).length) return reject(new Error(r.errors[0].message));
-        resolve((r.data||[]).map(normalizarLinhaSheet));
-      },error:reject});
-    });
-  }
-
-  async function csvGoogleSheetInativosPorNome(){
-    if(typeof BASE_URL==='undefined' || !BASE_URL) throw new Error('Planilha principal não configurada');
-    const base=String(BASE_URL).split('?')[0];
-    const sheet=encodeURIComponent('CLIENTES INATIVOS');
-    const urls=[
-      base.replace(/\/pub$/,'/gviz/tq') + `?tqx=out:csv&sheet=${sheet}&_v=${Date.now()}`,
-      `${base}?output=csv&sheet=${sheet}&_v=${Date.now()}`
-    ];
-    let ultimoErro=null;
-    for(const url of urls){
-      try{
-        const res=await fetch(url,{cache:'no-store'});
-        if(!res.ok) throw new Error(`HTTP ${res.status}`);
-        const csv=await res.text();
-        if(!csv || /^<!doctype html/i.test(csv.trim()) || /google visualization api query language/i.test(csv)) throw new Error('Resposta inválida da aba');
-        const rows=await parseCsvInativos(csv);
-        if(rows.length) return rows;
-      }catch(e){ ultimoErro=e; }
-    }
-    throw ultimoErro || new Error('Não foi possível consultar CLIENTES INATIVOS pelo nome');
-  }
-
-  async function csvGoogleSheetInativos(){
-    const gid=await descobrirGidInativos();
-    const url=String(BASE_URL).replace(/([?&])gid=\d+/,'$1').replace(/[?&]$/,'') + `&gid=${encodeURIComponent(gid)}&single=true&_v=${Date.now()}`;
-    const res=await fetch(url,{cache:'no-store'}); if(!res.ok)throw new Error('Falha ao baixar a aba CLIENTES INATIVOS');
-    return await parseCsvInativos(await res.text());
-  }
-
-  async function carregarInativosGoogle(){
-    // Fonte fixa solicitada: planilha Google / guia CLIENTES INATIVOS (gid 1683540104).
-    // Não usar fallback por nome/aba para evitar carregar VENCIMENTOS ou qualquer outra guia.
-    const spreadsheetId='1kXAYnbHPdJ6UoILliMP-eOduxxpRhIsRvcu4cNYVOxA';
-    const gid='1683540104';
-    const url=`https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&gid=${gid}&_v=${Date.now()}`;
-    const res=await fetch(url,{cache:'no-store'});
-    if(!res.ok) throw new Error(`Falha ao carregar CLIENTES INATIVOS (HTTP ${res.status})`);
-    const csv=await res.text();
-    if(!csv || /^<!doctype html/i.test(csv.trim())) throw new Error('Resposta inválida da guia CLIENTES INATIVOS');
-    let rows=await parseCsvInativos(csv);
-    rows=(rows||[]).filter(r=>Object.values(r).some(v=>String(v??'').trim()!==''));
-    const hs=[];
-    rows.forEach(r=>Object.keys(r).forEach(k=>{if(k&&!hs.includes(k))hs.push(k);}));
-    inativosHeaders=hs;
+  async function carregarInativosBanco(){
+    await toplineConsultarFolhas();
+    const rows=await toplineLerFolha('CLIENTES INATIVOS',true);
+    inativosHeaders=toplineFolhas['CLIENTES INATIVOS'].map(c=>String(c).trim().toUpperCase());
     dados.inativos=rows;
-    inativosFonte='Google Sheets · CLIENTES INATIVOS · gid 1683540104';
+    inativosFonte='Supabase';
   }
 
   window.carregarCadastroExtra=async function(tipo){
     montar();
     if(tipo==='inativos'){
       const body=document.getElementById('inativos-body');
-      if(body) body.innerHTML='<tr><td class="text-center py-10 text-slate-400">Carregando a aba CLIENTES INATIVOS do Google Sheets...</td></tr>';
-      try{ await carregarInativosGoogle(); renderCadastroExtra('inativos'); }
-      catch(e){ console.error(e); if(body)body.innerHTML=`<tr><td class="text-center py-10 text-amber-600 font-bold">Não foi possível carregar a aba CLIENTES INATIVOS da planilha Google. A guia precisa estar publicada ou disponível pela integração do Google Sheets.</td></tr>`; const f=document.getElementById('inativos-fonte');if(f)f.textContent=''; }
+      if(body) body.innerHTML='<tr><td class="text-center py-10 text-slate-400">Carregando clientes inativos do Supabase...</td></tr>';
+      try{ await carregarInativosBanco(); renderCadastroExtra('inativos'); }
+      catch(e){ console.error(e); if(body)body.innerHTML=`<tr><td class="text-center py-10 text-amber-600 font-bold">Não foi possível carregar CLIENTES INATIVOS no Supabase. Confira a conexão e as permissões.</td></tr>`; const f=document.getElementById('inativos-fonte');if(f)f.textContent=''; }
       return;
     }
     if(tipo!=='emendas') return;
@@ -13923,4 +13430,85 @@ function montarCelulaObservacaoHistorico(item) {
 
   montar(); incluirRyanNosSelects(); setTimeout(incluirRyanNosSelects,1500);
 })();
+</script>
+
+<script>
+// Recuperação idempotente: dados legados exclusivamente locais são arquivados antes de substituir o cache.
+// Não envia senha de login ou cookies. Apenas pendências, anotação e preferências do próprio perfil.
+async function toplineRecuperarDadosLocais(){
+    try{
+        let locais=[];
+        try{locais=(JSON.parse(localStorage.getItem(pontualStorageKey())||'[]')||[]).filter(x=>String(x.id||'').includes('_'));}catch(e){console.warn('Cache de pontuais não reconhecido; manter original',e);return;}
+        const nota=localStorage.getItem(postitStorageKey());
+        let prefs=null;
+        if(!localStorage.getItem('topline_prefs_migradas_'+currentUser)){
+            let fav=[];try{fav=JSON.parse(localStorage.getItem('topline_favoritos_clientes')||'[]');}catch(e){}
+            prefs={favoritos:Array.isArray(fav)?fav:[],compacto:localStorage.getItem('topline_compact_mode')==='1'};
+        }
+        const {data,error}=await supabaseClient.rpc('topline_recuperar_local',{p_pontuais:locais,p_nota:nota,p_preferencias:prefs});
+        if(error)throw error;
+        window.__toplineLocalArquivado=true;
+        localStorage.setItem('topline_prefs_migradas_'+currentUser,'1');
+        if(data?.revisar)showNotification('Há '+data.revisar+' pontuais locais arquivados no banco para conferência manual.',true);
+        else if(data?.recuperados)showNotification(data.recuperados+' pontuais locais recuperados no Supabase.');
+    }catch(e){
+        console.error('Recuperação local pendente',e);
+        showNotification('Dados locais antigos ainda não foram recuperados. Não limpe o navegador; comunique ao administrador.',true);
+        window.__toplineLocalArquivado=false;
+    }
+}
+async function toplineCarregarPreferencias(){
+    favoritosClientes=[]; window.__toplineCompacto=false;
+    try{
+        const {data,error}=await supabaseClient.from('topline_preferencias').select('favoritos,compacto').eq('usuario',currentUser).maybeSingle();
+        if(error)throw error;
+        favoritosClientes=Array.isArray(data?.favoritos)?data.favoritos:[];
+        window.__toplineCompacto=!!data?.compacto; aplicarCompactModeSalvo();
+    }catch(e){console.warn('Preferências não carregadas',e);}
+}
+let toplinePrefsQueue=Promise.resolve();
+function toplineSalvarPreferencias(){
+    const payload={usuario:currentUser,favoritos:[...favoritosClientes],compacto:document.body.classList.contains('compact-mode'),updated_at:new Date().toISOString()};
+    toplinePrefsQueue=toplinePrefsQueue.catch(()=>{}).then(async()=>{
+        const {error}=await supabaseClient.from('topline_preferencias').upsert(payload,{onConflict:'usuario'});
+        if(error){console.error(error);showNotification('Não foi possível sincronizar as preferências.',true);}
+    });
+}
+salvarFavoritosLocal=function(){toplineSalvarPreferencias();};
+aplicarCompactModeSalvo=function(){
+    const ativo=!!window.__toplineCompacto;
+    document.body.classList.toggle('compact-mode',ativo);
+    document.getElementById('btnCompactMode')?.classList.toggle('active',ativo);
+};
+toggleCompactMode=function(){
+    const ativo=!document.body.classList.contains('compact-mode');
+    window.__toplineCompacto=ativo;
+    document.body.classList.toggle('compact-mode',ativo);
+    document.getElementById('btnCompactMode')?.classList.toggle('active',ativo);
+    toplineSalvarPreferencias();
+};
+carregarPostitUsuario=async function(){
+    const textarea=document.getElementById('postitTextarea');if(!textarea||!currentUser)return;
+    setPostitStatus('Carregando...');
+    try{
+        const {data,error}=await supabaseClient.from('notas_usuarios').select('nota').eq('usuario',currentUser).maybeSingle();
+        if(error)throw error;
+        textarea.value=data?.nota||'';
+            setPostitStatus('Salvo no banco');
+    }catch(e){console.warn(e);setPostitStatus('Falha na consulta');}
+};
+salvarPostitUsuario=async function(){
+    const textarea=document.getElementById('postitTextarea');if(!textarea||!currentUser)return;
+    const nota=textarea.value||'';
+    try{
+        const {error}=await supabaseClient.from('notas_usuarios').upsert({usuario:currentUser,nota,updated_at:new Date().toISOString()},{onConflict:'usuario'});
+        if(error)throw error;
+            setPostitStatus('Salvo no banco');
+    }catch(e){console.warn(e);setPostitStatus('Não sincronizado — tente novamente');}
+};
+postitAlterado=function(){
+    setPostitStatus('Salvando...');clearTimeout(postitSaveTimer);
+    postitSaveTimer=setTimeout(()=>{postitSaveTimer=null;salvarPostitUsuario();},650);
+};
+
 </script>
