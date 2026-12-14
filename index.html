@@ -8,7 +8,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <script>
-        window.TOPLINE_APP_VERSION = "2026.12.14.supabase-v1";
+        window.TOPLINE_APP_VERSION = "2026.12.14.supabase-v2-carregamento";
         (function() {
             var key = "toplinehub_app_version";
             var reloadKey = "toplinehub_last_forced_reload";
@@ -1457,6 +1457,7 @@ body.agenda-modal-open { overflow:hidden; }
                     </div>
                 </form>
             </div>
+            <div id="topline-inicializacao-status" role="status" aria-live="polite" hidden style="margin-top:12px;padding:10px;border:1px solid #a7f3d0;background:#ecfdf5;color:#065f46;border-radius:10px;font-size:11px;font-weight:700;text-align:center"></div>
             <div class="text-[9px] text-slate-400 uppercase tracking-wider border-t pt-4 mt-4">Sistema de Gestão de Certidões</div>
         </div>
     </div>
@@ -2753,7 +2754,10 @@ body.agenda-modal-open { overflow:hidden; }
   function bootDomOptimization() {
     wrapKnownFunctions();
     wrapSwitchTab();
-    deferHiddenViews();
+    // A versão migrada inicializa e atualiza controles de abas ocultas durante o login.
+    // Não desmontar o DOM dessas abas: admin-avisos-controls e outros elementos
+    // são usados antes de switchTab(), e sua remoção interrompia a carga da base.
+    // Preservar os wrappers de restauração por compatibilidade.
   }
 
   if (document.readyState === 'complete') {
@@ -4007,6 +4011,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
 
         function voltarLogin() {
             if(toplineLoginAtivo)return;
+            toplineStatusInicializacao();
             document.getElementById('login-step-1').classList.remove('hidden');
             document.getElementById('login-step-2').classList.add('hidden');
             usuarioSelecionado = '';
@@ -4016,6 +4021,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
 
         async function confirmarLogin() {
             if(toplineLoginAtivo)return;
+            toplineStatusInicializacao();
             const perfilSelecionado=usuarioSelecionado;
             const email=USUARIOS_PERFIS.includes(perfilSelecionado) ? TOPLINE_EMAILS_LOGIN[perfilSelecionado] : '';
             const senha=document.getElementById('login-senha-input')?.value;
@@ -4070,6 +4076,25 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
             }
         }
 
+        function toplineStatusInicializacao(mensagem='', erro=false) {
+            const el=document.getElementById('topline-inicializacao-status');
+            if(!el)return;
+            el.hidden=!mensagem;
+            el.textContent=mensagem;
+            el.style.background=erro?'#fef2f2':'#ecfdf5';
+            el.style.borderColor=erro?'#fecaca':'#a7f3d0';
+            el.style.color=erro?'#991b1b':'#065f46';
+        }
+
+        // Uma falha em um módulo secundário não pode impedir que os demais iniciem.
+        async function toplineExecutarModulo(nome, executar) {
+            try { return await executar(); }
+            catch (erro) {
+                console.warn('TopLine — módulo não inicializado:', nome, erro?.name || '', erro?.code || '');
+                return false;
+            }
+        }
+
         async function login(userName, isAuto = false) {
             const usuarioLogin=await toplinePerfil();
             if(usuarioLogin!==userName)throw Error('Perfil não autorizado');
@@ -4078,62 +4103,78 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
                 await supabaseClient.auth.signOut({scope:'local'});
                 throw Error('A migração ainda não foi conferida e liberada no Supabase.');
             }
+
+            // Autorização mantida: as funções e políticas do banco continuam obrigatórias.
             toplinePronto=true;
-            for(const k of Object.keys(localStorage))if(k.startsWith('topline_senha_'))localStorage.removeItem(k);
+            currentUser=usuarioLogin;
+            window.currentUser=currentUser;
+            toplineStatusInicializacao('Acesso confirmado. Carregando as informações do Supabase...');
+            try {
+                for(const k of Object.keys(localStorage))if(k.startsWith('topline_senha_'))localStorage.removeItem(k);
+                localStorage.setItem("topline_user", usuarioLogin);
+                document.getElementById('btn-backup-supabase')?.classList.toggle('hidden',!['Nikolas','Dev'].includes(currentUser));
 
-            localStorage.setItem("topline_user", usuarioLogin);
-            currentUser = usuarioLogin;
-            window.currentUser = currentUser;
-            document.getElementById('btn-backup-supabase')?.classList.toggle('hidden',!['Nikolas','Dev'].includes(currentUser));
-            await toplineRecuperarDadosLocais();
-            await toplineCarregarPreferencias();
-            document.getElementById('current-user-name').innerText = currentUser;
-            carregarPostitUsuario();
-            document.getElementById('login-screen').style.display = 'none';
-            document.getElementById('main-app').style.display = 'block';
-            
-            atualizarBotoesSorteio();
-            
-            // Controle de visibilidade de abas
-            const tabMonitor = document.getElementById('tab-monitor');
-            if (PERFIS_MONITOR.includes(currentUser)) { tabMonitor.classList.remove('hidden'); } else { tabMonitor.classList.add('hidden'); }
-            
-            const tabLogs = document.getElementById('tab-logs');
-            if (tabLogs) tabLogs.classList.remove('hidden');
-            
-            const tabFinanceiro = document.getElementById('tab-financeiro');
-            if (tabFinanceiro) tabFinanceiro.classList.add('hidden');
+                // A recuperação local deve preceder a leitura dos pontuais e preferências.
+                await toplineExecutarModulo('recuperação local',()=>toplineRecuperarDadosLocais());
+                await toplineExecutarModulo('preferências',()=>toplineCarregarPreferencias());
 
-            aplicarPermissaoMenuAlugueis();
-            
-            const avisosControls = document.getElementById('admin-avisos-controls');
-            if (PERFIS_LOGS.includes(currentUser)) { avisosControls.classList.remove('hidden'); } else { avisosControls.classList.add('hidden'); }
-            
-            carregarAvisos();
-            verificarAlertasAgendaGeral();
-            iniciarTimerInatividadeLogin();
-            agendarSorteioAutomatico();
-            agendarRegistroMonitorAutomatico();
-            
-            // Registrar todos os acessos ao sistema.
-            // Login manual sempre entra no log. Login automático entra uma vez por sessão do navegador,
-            // evitando duplicar a cada recarregamento simples, mas capturando usuários que já estavam salvos.
-            const sessionKey = chaveSessaoLogin(currentUser);
-            const jaRegistrouNestaSessao = sessionStorage.getItem(sessionKey) === '1';
-            if (!isAuto || !jaRegistrouNestaSessao) {
-                sessionStorage.setItem(sessionKey, '1');
-                registrarLogAcesso(isAuto ? 'login_automatico' : 'login', currentUser);
+                const nomeEl=document.getElementById('current-user-name');
+                if(nomeEl)nomeEl.innerText=currentUser;
+                // Os elementos de permissão podem não existir em versões anteriores do layout.
+                document.getElementById('tab-monitor')?.classList.toggle('hidden',!PERFIS_MONITOR.includes(currentUser));
+                document.getElementById('tab-logs')?.classList.remove('hidden');
+                document.getElementById('tab-financeiro')?.classList.add('hidden');
+                aplicarPermissaoMenuAlugueis();
+                document.getElementById('admin-avisos-controls')?.classList.toggle('hidden',!PERFIS_LOGS.includes(currentUser));
+
+                // A base principal tem prioridade sobre avisos, timers e logs.
+                // Não apresentar uma interface vazia como se estivesse pronta.
+                const baseCarregada=await carregarBaseSupabase(true);
+                if(baseCarregada!==true)throw Error('Não foi possível carregar a base principal do Supabase. Tente entrar novamente. Nenhum dado foi apagado.');
+            } catch(erro) {
+                toplinePronto=false;
+                currentUser=""; window.currentUser="";
+                localStorage.removeItem('topline_user');
+                // Limpa apenas o estado em memória; não altera o banco nem os dados locais legados.
+                rawData=[];headers=[];passwordData=[];lastKnownDataHash="";
+                window.__toplineHashSenhas=undefined;
+                document.getElementById('main-app').style.display='none';
+                document.getElementById('login-screen').style.display='flex';
+                const msg='Acesso confirmado, mas a base não pôde ser carregada. Tente entrar novamente. Se persistir, avise o administrador.';
+                toplineStatusInicializacao(msg,true);
+                console.warn('TopLine — inicialização da base interrompida:',erro?.name || '',erro?.code || '');
+                throw Error(msg);
             }
 
-            await carregarBaseSupabase(true);
-            window.atualizarDashboardDesempenho?.();
-            toplineCarregarResponsaveis();
-            window.toplineCarregarCnpjs?.();
-            setInterval(() => carregarBaseSupabase(false), 60000);
-            setInterval(() => carregarDistribuicaoGlobal(), 30000);
-            setInterval(() => carregarAvisos(), 60000);
-            setInterval(() => verificarAlertasAgendaGeral(), 15 * 60 * 1000);
-            setTimeout(() => { carregarDistribuicaoGlobal(); }, 2000);
+            document.getElementById('login-screen').style.display='none';
+            document.getElementById('main-app').style.display='block';
+            toplineStatusInicializacao();
+
+            // Atividades secundárias isoladas: nenhuma delas bloqueia o painel.
+            void toplineExecutarModulo('anotações',()=>carregarPostitUsuario());
+            void toplineExecutarModulo('sorteio',()=>atualizarBotoesSorteio());
+            void toplineExecutarModulo('avisos',()=>carregarAvisos());
+            void toplineExecutarModulo('alertas da agenda',()=>verificarAlertasAgendaGeral());
+            void toplineExecutarModulo('inatividade',()=>iniciarTimerInatividadeLogin());
+            void toplineExecutarModulo('sorteio automático',()=>agendarSorteioAutomatico());
+            void toplineExecutarModulo('monitor automático',()=>agendarRegistroMonitorAutomatico());
+            void toplineExecutarModulo('registro de acesso',()=>{
+                const sessionKey=chaveSessaoLogin(currentUser);
+                const jaRegistrouNestaSessao=sessionStorage.getItem(sessionKey)==='1';
+                if(!isAuto||!jaRegistrouNestaSessao){
+                    sessionStorage.setItem(sessionKey,'1');
+                    return registrarLogAcesso(isAuto?'login_automatico':'login',currentUser);
+                }
+            });
+            void toplineExecutarModulo('desempenho',()=>window.atualizarDashboardDesempenho?.());
+            void toplineExecutarModulo('responsáveis',()=>toplineCarregarResponsaveis());
+            void toplineExecutarModulo('CNPJs',()=>window.toplineCarregarCnpjs?.());
+            // Mantém os mesmos intervalos de sincronização.
+            setInterval(()=>toplineExecutarModulo('base',()=>carregarBaseSupabase(false)),60000);
+            setInterval(()=>toplineExecutarModulo('distribuição',()=>carregarDistribuicaoGlobal()),30000);
+            setInterval(()=>toplineExecutarModulo('avisos',()=>carregarAvisos()),60000);
+            setInterval(()=>toplineExecutarModulo('alertas da agenda',()=>verificarAlertasAgendaGeral()),15*60*1000);
+            setTimeout(()=>toplineExecutarModulo('distribuição',()=>carregarDistribuicaoGlobal()),2000);
         }
 
         async function logout() {
@@ -4753,15 +4794,25 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
                     const sigSenhas=JSON.stringify(senhas.map(r=>[r.__toplineId,r]));
                     if(isFirstLoad||assinatura!==lastKnownDataHash){
                         rawData=novos;
-                        lastKnownDataHash=assinatura;
                         headers=[...new Set(toplineFolhas.VENCIMENTOS.map(toplineChaveHeader))].filter(h=>!h.endsWith('_DONE')&&!h.endsWith('_OBS'));
-                        if(!isFirstLoad)await carregarDistribuicaoGlobal();
-                        renderTable();renderizarTarefas();atualizarDashboardDesempenho();atualizarResumoParcelamentos();
-                        if(!document.getElementById('view-comm').classList.contains('hidden'))renderCommTable();
-                        if(!document.getElementById('view-empresasparcelamentos').classList.contains('hidden'))renderEmpresasParcelamentos();
+                        // A assinatura só é confirmada depois da renderização principal.
+                        renderTable();
+                        lastKnownDataHash=assinatura;
+                        if(!isFirstLoad)await toplineExecutarModulo('distribuição',()=>carregarDistribuicaoGlobal());
+                        void toplineExecutarModulo('tarefas',()=>renderizarTarefas());
+                        void toplineExecutarModulo('desempenho',()=>atualizarDashboardDesempenho());
+                        void toplineExecutarModulo('resumo de parcelamentos',()=>atualizarResumoParcelamentos());
+                        if(!document.getElementById('view-comm')?.classList.contains('hidden'))void toplineExecutarModulo('comunicados',()=>renderCommTable());
+                        if(!document.getElementById('view-empresasparcelamentos')?.classList.contains('hidden'))void toplineExecutarModulo('parcelamentos',()=>renderEmpresasParcelamentos());
                     }
-                    if(isFirstLoad||forceSenhas||window.__toplineHashSenhas!==sigSenhas){passwordData=senhas;window.__toplineHashSenhas=sigSenhas;renderSenhas();}
-                    if(isFirstLoad){await carregarPontuais();await carregarDistribuicaoGlobal();}
+                    if(isFirstLoad||forceSenhas||window.__toplineHashSenhas!==sigSenhas){
+                        passwordData=senhas;
+                        await toplineExecutarModulo('senhas de clientes',()=>{renderSenhas();window.__toplineHashSenhas=sigSenhas;});
+                    }
+                    if(isFirstLoad){
+                        await toplineExecutarModulo('pontuais',()=>carregarPontuais());
+                        await toplineExecutarModulo('distribuição',()=>carregarDistribuicaoGlobal());
+                    }
                     if(typeof setSaveStatus==='function')setSaveStatus('saved','Sincronizado no Supabase');
                     return true;
                 }catch(e){
