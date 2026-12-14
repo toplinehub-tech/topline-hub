@@ -870,6 +870,8 @@ function montarTextoHistorico(item) {
         .login-particles span:nth-child(11) { --x: 88%; --dur: 17s; --delay: -7s; --dx: 16px; }
         .login-particles span:nth-child(12) { --x: 94%; --dur: 26s; --delay: -12s; --dx: -38px; width: 5px; height: 5px; }
         #login-card.login-card-modern {
+            max-height: calc(100dvh - 24px);
+            overflow-y: auto;
             position: relative;
             z-index: 5;
             background: linear-gradient(145deg, rgba(11, 31, 68, .88), rgba(8, 22, 49, .78)) !important;
@@ -1411,8 +1413,8 @@ body.agenda-modal-open { overflow:hidden; }
             <div id="login-step-2" class="hidden login-step-panel">
                 <div class="mb-3"><div id="login-avatar" class="login-avatar">--</div></div>
                 <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-2">Bem-vindo(a), <span id="login-nome-exibido" class="text-emerald-600"></span></p>
-                <div class="login-hint text-[10px] text-slate-500 mb-4">Digite sua senha para continuar. Pressione <b>Enter</b> para acessar.</div>
-                <input id="login-email-input" type="email" autocomplete="username" placeholder="E-mail cadastrado no Supabase" class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 mb-3 text-sm text-center" onkeydown="if(event.key==='Enter') document.getElementById('login-senha-input').focus()">
+                <div class="login-hint text-[10px] text-slate-500 mb-4">Digite sua senha. No primeiro acesso, use a senha temporária fornecida pela administração.</div>
+
                 <div class="relative mb-4 login-password-wrap">
                     <input type="password" id="login-senha-input" placeholder="Senha" autocomplete="current-password"
                         class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 pr-12 text-sm text-center font-bold focus:border-emerald-500 focus:outline-none transition"
@@ -1421,7 +1423,7 @@ body.agenda-modal-open { overflow:hidden; }
                         <span id="senha-eye-icon">👁️</span>
                     </button>
                 </div>
-                <p class="text-[10px] text-slate-400 mb-4">Acesso autenticado pelo Supabase. Use a conta cadastrada para este perfil.</p>
+                <p class="text-[10px] text-slate-400 mb-4">Acesso autenticado pelo Supabase. Use sua senha individual.</p>
                 <div id="login-erro" class="login-error-box mb-3 hidden"><span>⚠️</span><span id="login-erro-text">Senha incorreta. Tente novamente.</span></div>
                 <div class="flex gap-3">
                     <button onclick="voltarLogin()" class="flex-1 py-3 bg-slate-100 text-slate-500 rounded-xl font-bold text-xs hover:bg-slate-200 transition">Voltar</button>
@@ -1429,6 +1431,32 @@ body.agenda-modal-open { overflow:hidden; }
                 </div>
             </div>
 
+            <!-- Primeiro acesso: autenticação já ocorreu, dados ainda bloqueados pelo banco -->
+            <div id="login-step-3" class="hidden login-step-panel">
+                <div class="mb-3"><div class="login-avatar">🔒</div></div>
+                <p class="text-sm font-black mb-2">Crie sua nova senha</p>
+                <p class="text-xs text-slate-500 mb-4"><span id="primeiro-acesso-nome" class="font-bold"></span>, por segurança você precisa trocar sua senha temporária antes de acessar.</p>
+                <form id="primeiro-acesso-form" onsubmit="event.preventDefault();confirmarPrimeiroAcesso()">
+                    <label for="primeiro-senha-atual" class="block text-left text-xs font-bold mb-1">Senha temporária atual</label>
+                    <input id="primeiro-senha-atual" type="password" autocomplete="current-password" required class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 mb-3 text-sm">
+                    <label for="primeiro-senha-nova" class="block text-left text-xs font-bold mb-1">Nova senha</label>
+                    <input id="primeiro-senha-nova" type="password" autocomplete="new-password" required minlength="8" class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 mb-2 text-sm" oninput="atualizarRequisitosSenha()">
+                    <div id="primeiro-requisitos" class="text-left text-xs text-slate-500 mb-3" aria-live="polite">
+                        <div id="req-tamanho">○ Pelo menos 8 caracteres</div>
+                        <div id="req-maiuscula">○ Uma letra maiúscula</div>
+                        <div id="req-minuscula">○ Uma letra minúscula</div>
+                        <div id="req-numero">○ Um número</div>
+                        <div id="req-simbolo">○ Um símbolo especial (ex.: ! @ # %)</div>
+                    </div>
+                    <label for="primeiro-senha-confirmar" class="block text-left text-xs font-bold mb-1">Confirme a nova senha</label>
+                    <input id="primeiro-senha-confirmar" type="password" autocomplete="new-password" required minlength="8" class="w-full border-2 border-slate-200 rounded-xl px-4 py-3 mb-3 text-sm">
+                    <p id="primeiro-erro" class="hidden login-error-box mb-3 text-sm" role="alert"></p>
+                    <div class="flex gap-3">
+                        <button type="button" id="primeiro-cancelar" onclick="cancelarPrimeiroAcesso()" class="flex-1 py-3 bg-slate-100 text-slate-500 rounded-xl font-bold text-xs">Sair</button>
+                        <button type="submit" id="primeiro-confirmar-btn" class="flex-1 py-3 bg-emerald-500 text-white rounded-xl font-bold text-xs">Salvar nova senha</button>
+                    </div>
+                </form>
+            </div>
             <div class="text-[9px] text-slate-400 uppercase tracking-wider border-t pt-4 mt-4">Sistema de Gestão de Certidões</div>
         </div>
     </div>
@@ -3479,9 +3507,19 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
 
 
         // ============================================
-        // SENHAS DOS USUÁRIOS
+        // PERFIS E E-MAILS DE LOGIN (sem senhas)
         // ============================================
-        const USUARIOS_PERFIS = ['Nikolas','Ingrid','Jordan','Ryan','Patricia','Sirlene','Brenda','Dev'];
+        const TOPLINE_EMAILS_LOGIN = Object.freeze({
+            Nikolas: 'fiscal+nikolas@toplinecontabil.com',
+            Ingrid: 'fiscal+ingrid@toplinecontabil.com',
+            Jordan: 'fiscal+jordan@toplinecontabil.com',
+            Ryan: 'fiscal+ryan@toplinecontabil.com',
+            Patricia: 'fiscal+patricia@toplinecontabil.com',
+            Sirlene: 'fiscal+sirlene@toplinecontabil.com',
+            Brenda: 'fiscal+brenda@toplinecontabil.com',
+            Dev: 'fiscal@toplinecontabil.com'
+        });
+        const USUARIOS_PERFIS = Object.keys(TOPLINE_EMAILS_LOGIN);
         // Perfis com acesso a Logs
         const PERFIS_LOGS = ['Nikolas', 'Ingrid', 'Jordan', 'Ryan', 'Patricia', 'Sirlene', 'Brenda', 'Dev'];
         // Perfis com acesso a Monitor
@@ -3781,21 +3819,115 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
 
         function carregarSenhaLocalStorage(nome) {
             const input=document.getElementById('login-senha-input');
-            const email=document.getElementById('login-email-input');
             if(input)input.value='';
-            if(email)email.value='';
         }
         async function toplinePerfil(){
             const {data,error}=await supabaseClient.rpc('topline_perfil');
             if(error||!USUARIOS_PERFIS.includes(data))throw Error('Conta sem perfil autorizado. Consulte o administrador.');
             return data;
         }
+        async function toplineMeuAcesso(){
+            const {data,error}=await supabaseClient.rpc('topline_meu_acesso');
+            if(error)throw Error('Não foi possível verificar o primeiro acesso. Confirme a instalação do SQL.');
+            if(!data||!USUARIOS_PERFIS.includes(data.perfil))throw Error('Conta sem perfil autorizado. Consulte o administrador.');
+            return data;
+        }
         async function restaurarSessaoSupabase(){
             try{
                 const {data,error}=await supabaseClient.auth.getSession();
                 if(error||!data?.session)return;
+                const acesso=await toplineMeuAcesso();
+                // Não reaproveita uma sessão antiga para trocar a senha temporária.
+                // Exige entrar novamente com a senha para o primeiro acesso.
+                if(acesso.troca_obrigatoria){await supabaseClient.auth.signOut({scope:'local'});return;}
                 await login(await toplinePerfil(),true);
             }catch(e){console.warn('Sessão não restaurada',e);await supabaseClient.auth.signOut({scope:'local'});}
+        }
+        function requisitosPrimeiroAcesso(senha){
+            return {
+                tamanho: senha.length>=8 && new TextEncoder().encode(senha).length<=72,
+                maiuscula: /[A-Z]/.test(senha),
+                minuscula: /[a-z]/.test(senha),
+                numero: /[0-9]/.test(senha),
+                simbolo: [...senha].some(c=>"!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~".includes(c))
+            };
+        }
+        function atualizarRequisitosSenha(){
+            const r=requisitosPrimeiroAcesso(document.getElementById('primeiro-senha-nova').value);
+            for(const [chave,ok] of Object.entries(r)){
+                const el=document.getElementById('req-'+chave);
+                if(!el)continue;
+                el.textContent=(ok?'✓':'○')+el.textContent.slice(1);
+                el.classList.toggle('text-emerald-600',ok);
+            }
+        }
+        function mostrarPrimeiroAcesso(perfil){
+            usuarioSelecionado=perfil;
+            document.getElementById('login-step-1').classList.add('hidden');
+            document.getElementById('login-step-2').classList.add('hidden');
+            document.getElementById('login-step-3').classList.remove('hidden');
+            document.getElementById('primeiro-acesso-nome').textContent=perfil;
+            document.getElementById('primeiro-acesso-form').reset();
+            document.getElementById('primeiro-erro').classList.add('hidden');
+            atualizarRequisitosSenha();
+            document.getElementById('primeiro-senha-atual').focus();
+        }
+        function erroPrimeiroAcesso(msg){
+            const el=document.getElementById('primeiro-erro');
+            el.textContent=msg;el.classList.remove('hidden');
+        }
+        async function cancelarPrimeiroAcesso(){
+            if(toplineLoginAtivo)return;
+            await supabaseClient.auth.signOut({scope:'local'});
+            document.getElementById('primeiro-acesso-form').reset();
+            document.getElementById('login-step-3').classList.add('hidden');
+            voltarLogin();
+        }
+        async function confirmarPrimeiroAcesso(){
+            if(toplineLoginAtivo)return;
+            const atual=document.getElementById('primeiro-senha-atual').value;
+            const nova=document.getElementById('primeiro-senha-nova').value;
+            const confirmar=document.getElementById('primeiro-senha-confirmar').value;
+            const perfil=usuarioSelecionado;
+            if(!atual)return erroPrimeiroAcesso('Digite sua senha temporária.');
+            if(!Object.values(requisitosPrimeiroAcesso(nova)).every(Boolean))return erroPrimeiroAcesso('A nova senha deve atender a todos os requisitos e ter no máximo 72 bytes.');
+            if(nova===atual)return erroPrimeiroAcesso('Escolha uma senha diferente da temporária.');
+            if(nova!==confirmar)return erroPrimeiroAcesso('As senhas não coincidem.');
+            toplineLoginAtivo=true;
+            const botao=document.getElementById('primeiro-confirmar-btn');
+            const sair=document.getElementById('primeiro-cancelar');
+            botao.disabled=sair.disabled=true;botao.textContent='Salvando...';
+            document.getElementById('primeiro-erro').classList.add('hidden');
+            let senhaAtualizada=false;
+            try{
+                // Reautentica antes da alteração; não depende de mensagens de e-mail.
+                const {error:erroAtual}=await supabaseClient.auth.signInWithPassword({email:TOPLINE_EMAILS_LOGIN[perfil],password:atual});
+                if(erroAtual)throw Error('Senha temporária incorreta.');
+                const acesso=await toplineMeuAcesso();
+                if(acesso.perfil!==perfil||!acesso.troca_obrigatoria)throw Error('Este primeiro acesso não está mais disponível. Entre novamente.');
+                const {error}=await supabaseClient.auth.updateUser({password:nova,current_password:atual});
+                if(error)throw Error(error.message||'Não foi possível atualizar sua senha.');
+                senhaAtualizada=true;
+                // Destrói sessões anteriores e autentica novamente com a senha nova.
+                const {error:erroSaida}=await supabaseClient.auth.signOut({scope:'global'});
+                if(erroSaida)throw Error('Senha alterada. Entre novamente com sua nova senha.');
+                const {error:erroLogin}=await supabaseClient.auth.signInWithPassword({email:TOPLINE_EMAILS_LOGIN[perfil],password:nova});
+                if(erroLogin)throw Error('Senha alterada. Entre novamente com sua nova senha.');
+                const {error:erroFinal}=await supabaseClient.rpc('topline_concluir_primeiro_acesso');
+                if(erroFinal)throw Error('Senha alterada, mas não foi possível liberar o acesso. Entre novamente com a nova senha.');
+                await login(perfil,false);
+            }catch(e){
+                if(senhaAtualizada){
+                    try{await supabaseClient.auth.signOut({scope:'local'});}catch(_){}
+                    document.getElementById('login-step-3').classList.add('hidden');
+                    document.getElementById('login-step-2').classList.remove('hidden');
+                    mostrarErroLogin(e.message||'Senha alterada. Entre novamente com sua nova senha.');
+                }else erroPrimeiroAcesso(e.message||'Não foi possível trocar a senha.');
+            }finally{
+                document.getElementById('primeiro-acesso-form').reset();
+                atualizarRequisitosSenha();
+                botao.disabled=sair.disabled=false;botao.textContent='Salvar nova senha';toplineLoginAtivo=false;
+            }
         }
 
         // ============================================
@@ -3854,6 +3986,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
         }
 
         function selecionarUsuario(nome) {
+            if(toplineLoginAtivo||!USUARIOS_PERFIS.includes(nome))return;
             usuarioSelecionado = nome;
             const btn = event && event.currentTarget ? event.currentTarget : null;
             if (btn) btn.classList.add('active');
@@ -3873,6 +4006,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
         }
 
         function voltarLogin() {
+            if(toplineLoginAtivo)return;
             document.getElementById('login-step-1').classList.remove('hidden');
             document.getElementById('login-step-2').classList.add('hidden');
             usuarioSelecionado = '';
@@ -3882,16 +4016,27 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
 
         async function confirmarLogin() {
             if(toplineLoginAtivo)return;
-            const email=document.getElementById('login-email-input')?.value.trim();
+            const perfilSelecionado=usuarioSelecionado;
+            const email=USUARIOS_PERFIS.includes(perfilSelecionado) ? TOPLINE_EMAILS_LOGIN[perfilSelecionado] : '';
             const senha=document.getElementById('login-senha-input')?.value;
-            if(!usuarioSelecionado||!email||!senha)return mostrarErroLogin('Preencha o e-mail e a senha cadastrados.');
+            if(!email||!senha)return mostrarErroLogin('Selecione seu usuário e digite sua senha.');
             limparErroLogin();setLoginLoading(true);toplineLoginAtivo=true;
             try{
                 const {error}=await supabaseClient.auth.signInWithPassword({email,password:senha});
-                if(error)throw Error('E-mail ou senha inválidos, ou conta não confirmada.');
-                const perfil=await toplinePerfil();
-                if(perfil!==usuarioSelecionado){await supabaseClient.auth.signOut({scope:'local'});throw Error('A conta não corresponde ao perfil selecionado.');}
-                await login(perfil,false);
+                if(error)throw Error('Usuário ou senha inválidos, ou conta não confirmada.');
+                const acesso=await toplineMeuAcesso();
+                if(acesso.perfil!==perfilSelecionado){await supabaseClient.auth.signOut({scope:'local'});throw Error('A conta não corresponde ao perfil selecionado.');}
+                if(acesso.troca_obrigatoria){
+                    if(acesso.senha_alterada){
+                        // Recupera uma troca já realizada, caso a conexão tenha falhado antes da liberação.
+                        const {error}=await supabaseClient.rpc('topline_concluir_primeiro_acesso');
+                        if(error)throw Error('Não foi possível finalizar a alteração. Consulte o administrador.');
+                    }else{
+                        mostrarPrimeiroAcesso(acesso.perfil);
+                        return;
+                    }
+                }
+                await login(acesso.perfil,false);
             }catch(e){if(!toplinePronto)await supabaseClient.auth.signOut({scope:'local'});mostrarErroLogin(e.message||'Não foi possível acessar.');}
             finally{setLoginLoading(false);toplineLoginAtivo=false;const input=document.getElementById('login-senha-input');if(input)input.value='';}
         }
@@ -3981,6 +4126,7 @@ window.addEventListener('load',()=>{montarFiltroResp();if(toplinePronto)setTimeo
             }
 
             await carregarBaseSupabase(true);
+            window.atualizarDashboardDesempenho?.();
             toplineCarregarResponsaveis();
             window.toplineCarregarCnpjs?.();
             setInterval(() => carregarBaseSupabase(false), 60000);
@@ -12412,6 +12558,7 @@ function montarCelulaObservacaoHistorico(item) {
     function chaveApoioV8(l){ return [String(l?.id || ''), String(l?.created_at || '').slice(0,19), responsavelV8(l), String(l?.cliente || '').toUpperCase(), String(l?.documento || '').toUpperCase(), normV8(l?.detalhes || l?.observacao || l?.acao || '')].join('|'); }
 
     async function buscarLogsV8(dataInicio){
+        if (!toplinePronto || !currentUser) return [];
         const sb = sbV8();
         if (!sb) return [];
         const inicio = (dataInicio || hojeV8()) + 'T00:00:00';
@@ -12464,6 +12611,7 @@ function montarCelulaObservacaoHistorico(item) {
     }
 
     window.atualizarDashboardDesempenho = atualizarDashboardDesempenho = async function(){
+        if (!toplinePronto || !currentUser) return;
         try {
             const logs = await buscarLogsV8(hojeV8());
             const resumo = montarResumoV8(logs, true);
@@ -12480,6 +12628,7 @@ function montarCelulaObservacaoHistorico(item) {
     };
 
     window.carregarTarefasMonitorGeral = carregarTarefasMonitorGeral = async function(){
+        if (!toplinePronto || !currentUser) return;
         const body = document.getElementById('monitor-extra-body');
         const cards = document.getElementById('monitor-extra-cards');
         if (!body || !cards) return;
@@ -12512,6 +12661,7 @@ function montarCelulaObservacaoHistorico(item) {
     };
 
     window.carregarMonitor = carregarMonitor = async function(){
+        if (!toplinePronto || !currentUser) return;
         const cards = document.getElementById('monitor-cards');
         const tbody = document.getElementById('monitor-historico-body');
         if (!cards || !tbody) return;
